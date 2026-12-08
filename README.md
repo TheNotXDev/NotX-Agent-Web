@@ -28,6 +28,12 @@ Change the Agent port with python server.py --agent-port 8765 (default 8765). Ch
 
 Open index.html directly to review offline/demo UI. It cannot connect to the Agent from file://; use python server.py for the local bridge.
 
+## First-run onboarding
+
+The first visit opens a six-stage setup flow: Welcome, Model preference, Permissions, Personality, Review and Complete. Use Back/Continue to move through stages; progress and non-secret preferences are saved locally so the flow can resume after a page refresh. Skip for now dismisses the wizard for the current page session. Restart it at Settings → Storage → Restart first-run setup.
+
+Onboarding records a preferred provider/model ID and intended permission preferences only. It does not request API keys, connect a provider, or grant Agent permissions. Configure provider credentials in the separate NotX Agent CLI (notx model); the Agent runtime remains the authority for actual access and approvals. Global access defaults off. No theme chooser is included.
+
 ## Product principles
 
 - Objective-first, not a generic chatbot.

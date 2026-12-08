@@ -46,7 +46,40 @@ page.on("pageerror", error => pageErrors.push(error.message));
 const transparentPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/jV8AAAAASUVORK5CYII=", "base64");
 await page.route("https://raw.githubusercontent.com/**", route => route.fulfill({ status: 200, contentType: "image/png", body: transparentPng }));
 await page.goto("http://127.0.0.1:4173", { waitUntil: "domcontentloaded" });
-await page.waitForSelector(".hero h2");
+
+async function completeOnboarding() {
+  await page.getByText("Welcome to NotX", { exact: true }).waitFor();
+  await page.locator("#modal-save").click();
+  await page.locator("#setup-provider").waitFor();
+  await page.locator("#setup-provider").selectOption("anthropic");
+  await page.locator("#setup-model-id").fill("claude-test-model");
+  await page.locator("#modal-save").click();
+  await page.locator('[data-setup-permission="global"]').waitFor();
+  await page.reload();
+  await page.locator('[data-setup-permission="global"]').waitFor();
+  await page.locator("#onboarding-back").click();
+  assert.equal(await page.locator("#setup-provider").inputValue(), "anthropic");
+  assert.equal(await page.locator("#setup-model-id").inputValue(), "claude-test-model");
+  await page.locator("#modal-save").click();
+  await page.locator('[data-setup-permission="global"]').waitFor();
+  assert.equal(await page.locator('[data-setup-permission="global"]').isChecked(), false);
+  await page.locator('[data-setup-permission="web"]').check();
+  await page.locator("#modal-save").click();
+  await page.locator("#setup-personality").waitFor();
+  await page.locator("#setup-personality").selectOption("concise");
+  await page.locator("#modal-save").click();
+  await page.getByText("Ready to enter the workspace?").waitFor();
+  await page.locator("#modal-save").click();
+  await page.getByText("Your workspace is ready.").waitFor();
+  await page.locator("#modal-save").click();
+  await page.locator(".hero h2").waitFor();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+  assert.equal(saved.onboardingComplete, true);
+  assert.equal(saved.setup.provider, "anthropic");
+  assert.equal(saved.personality, "concise");
+  assert.equal(saved.permissions.global, false);
+  assert.equal(saved.permissions.web, true);
+}
 
 async function pass(name, fn) {
   await fn();
@@ -54,8 +87,15 @@ async function pass(name, fn) {
 }
 
 try {
-  await pass("workspace navigation, projects and knowledge CRUD", async () => {
+  await pass("six-stage onboarding, responsive shell and workspace CRUD", async () => {
+    await completeOnboarding();
     assert.match(await page.locator(".hero h2").innerText(), /You set the goal/i);
+    for (const viewport of [{width:1440,height:900},{width:1024,height:900},{width:768,height:900}]) {
+      await page.setViewportSize(viewport);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(width <= viewport.width, "Horizontal overflow at " + viewport.width + "px: " + width);
+    }
+    await page.setViewportSize({width:1440,height:1000});
     await page.locator('.sidebar [data-route="projects"]').click();
     await page.locator('[data-action="new-project"]').click();
     await page.locator("#project-name").fill("Browser QA Workspace");
@@ -128,6 +168,21 @@ try {
       }).filter(x => x.right > 390 || x.left < 0).slice(0, 20)
     }));
     assert.ok(overflow.width <= 390, "Horizontal overflow on 390px viewport: " + JSON.stringify(overflow));
+
+    await page.locator('[data-settings-tab="storage"]').click();
+    await page.locator('[data-action="restart-onboarding"]').click();
+    await page.getByText("Welcome to NotX").waitFor();
+    await page.locator("[data-modal-close]").click();
+    await page.locator('.sidebar [data-route="projects"]').click();
+    assert.equal(await page.locator("#modal-title").count(), 0, "Skipped onboarding reopened on route change");
+    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('[data-settings-tab="storage"]').click();
+    await page.locator('[data-action="restart-onboarding"]').click();
+    await page.getByText("Welcome to NotX").waitFor();
+    await page.locator("#modal-save").click();
+    await page.locator("#setup-provider").waitFor();
+    const restarted = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    assert.equal(restarted.onboardingComplete, false, "Restart setup did not reopen first-run state");
   });
 
   assert.deepEqual(pageErrors, [], "Browser page errors were reported: " + pageErrors.join("; "));
