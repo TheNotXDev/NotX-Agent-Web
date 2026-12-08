@@ -120,8 +120,14 @@ try {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
     assert.equal(saved.permissions.web, true);
     assert.equal(await page.locator('[data-settings-tab="theme"]').count(), 0);
-    const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    assert.ok(width <= 390, "Horizontal overflow on 390px viewport: " + width);
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      offenders: [...document.querySelectorAll("body *")].map(el => {
+        const r = el.getBoundingClientRect();
+        return { tag: el.tagName, id: el.id, className: String(el.className || ""), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+      }).filter(x => x.right > 390 || x.left < 0).slice(0, 20)
+    }));
+    assert.ok(overflow.width <= 390, "Horizontal overflow on 390px viewport: " + JSON.stringify(overflow));
   });
 
   assert.deepEqual(pageErrors, [], "Browser page errors were reported: " + pageErrors.join("; "));
