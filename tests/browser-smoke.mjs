@@ -248,7 +248,9 @@ try {
     await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="' + activeProjectId + '"]').click();
     await page.locator('.sidebar nav [data-route="chat"]').click();
-    await page.locator(".chat-thread").getByText("Project-scoped conversation", { exact: true }).waitFor();
+    const scopedThread = page.locator(".chat-thread").filter({ hasText: "Project-scoped conversation" });
+    await scopedThread.waitFor({ state: "visible" });
+    assert.equal(await scopedThread.count(), 1, "Project conversation should be listed exactly once in its own project");
   });
 
   await pass("workspace JSON export, restore and secret-field filtering", async () => {
