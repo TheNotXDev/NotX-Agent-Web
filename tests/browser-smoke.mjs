@@ -173,6 +173,7 @@ try {
     await page.locator('[data-action="restart-onboarding"]').click();
     await page.getByText("Welcome to NotX").waitFor();
     await page.locator("[data-modal-close]").click();
+    await page.locator("#mobile-menu").click();
     await page.locator('.sidebar [data-route="projects"]').click();
     assert.equal(await page.locator("#modal-title").count(), 0, "Skipped onboarding reopened on route change");
     await page.locator('.sidebar [data-route="settings"]').click();
