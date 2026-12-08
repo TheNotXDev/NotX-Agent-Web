@@ -43,7 +43,7 @@ try {
     await page.getByText("Browser QA Workspace", { exact: true }).waitFor();
 
     await page.locator('.sidebar [data-route="knowledge"]').click();
-    await page.locator('[data-action="new-note"]').click();
+    await page.locator('.page-head [data-action="new-note"]').click();
     await page.locator("#note-title").fill("Acceptance Note");
     await page.locator("#note-body").fill("A small piece of local workspace knowledge.");
     await page.locator("#modal-save").click();
