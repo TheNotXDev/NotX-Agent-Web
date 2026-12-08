@@ -1,0 +1,68 @@
+from __future__ import annotations
+import http.client
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from server import create_server
+
+received = {}
+class FakeAgentHandler(BaseHTTPRequestHandler):
+    def _send(self, status, payload):
+        body=json.dumps(payload).encode()
+        self.send_response(status); self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path=="/health": self._send(200,{"status":"ok","agent":"NotX"})
+        else: self._send(404,{"error":"not_found"})
+    def do_POST(self):
+        received["path"]=self.path
+        received["authorization"]=self.headers.get("Authorization")
+        received["body"]=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
+    def log_message(self,fmt,*args): pass
+
+class BridgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.agent=ThreadingHTTPServer(("127.0.0.1",0),FakeAgentHandler)
+        cls.agent_thread=threading.Thread(target=cls.agent.serve_forever,daemon=True);cls.agent_thread.start()
+        cls.web=create_server(port=0,agent_port=cls.agent.server_port,root=Path(__file__).resolve().parents[1])
+        cls.web_thread=threading.Thread(target=cls.web.serve_forever,daemon=True);cls.web_thread.start()
+        cls.web_port=cls.web.server_port
+    @classmethod
+    def tearDownClass(cls):
+        cls.web.shutdown();cls.web.server_close();cls.web_thread.join(timeout=3)
+        cls.agent.shutdown();cls.agent.server_close();cls.agent_thread.join(timeout=3)
+    def request(self,method,path,body=None,headers=None):
+        conn=http.client.HTTPConnection("127.0.0.1",self.web_port,timeout=4)
+        conn.request(method,path,body=body,headers=headers or {})
+        response=conn.getresponse();raw=response.read();status=response.status
+        ctype=response.getheader("Content-Type","");conn.close()
+        return status,raw,ctype
+    def test_static_index_is_served(self):
+        status,body,ctype=self.request("GET","/")
+        self.assertEqual(status,200);self.assertIn(b"NotX Web",body);self.assertIn("text/html",ctype)
+    def test_api_health_is_proxied_to_loopback_agent(self):
+        status,body,_=self.request("GET","/api/agent/health")
+        self.assertEqual(status,200);self.assertEqual(json.loads(body)["agent"],"NotX")
+    def test_chat_rejects_missing_token_before_forwarding(self):
+        received.clear();payload=json.dumps({"messages":[{"role":"user","content":"hello"}]})
+        status,body,_=self.request("POST","/api/agent/v1/chat/completions",payload,{"Content-Type":"application/json"})
+        self.assertEqual(status,401);self.assertEqual(json.loads(body)["error"],"agent_token_required")
+        self.assertNotIn("path",received)
+    def test_chat_forwards_token_and_history(self):
+        received.clear();payload=json.dumps({"messages":[{"role":"user","content":"first"},{"role":"assistant","content":"answer"},{"role":"user","content":"follow up"}]})
+        status,body,_=self.request("POST","/api/agent/v1/chat/completions",payload,{"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,200);self.assertEqual(received["path"],"/v1/chat/completions")
+        self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+        self.assertEqual(len(received["body"]["messages"]),3)
+        self.assertEqual(json.loads(body)["choices"][0]["message"]["content"],"Live local Agent test reply")
+    def test_unlisted_api_route_is_closed(self):
+        status,body,_=self.request("POST","/api/arbitrary","{}")
+        self.assertEqual(status,404);self.assertEqual(json.loads(body)["error"],"not_found")
+    def test_non_loopback_bind_is_rejected(self):
+        with self.assertRaises(ValueError): create_server(host="0.0.0.0",port=8787,agent_port=8765)
+
+if __name__=="__main__": unittest.main()

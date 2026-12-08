@@ -7,8 +7,29 @@ import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = path.join(root, "index.html");
+let mockAgentAuthorization = null;
+let mockAgentPayload = null;
 const server = http.createServer((req, res) => {
   const safe = new URL(req.url, "http://127.0.0.1").pathname;
+  if (safe === "/api/agent/health" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ status: "ok", agent: "NotX" }));
+    return;
+  }
+  if (safe === "/api/agent/v1/chat/completions" && req.method === "POST") {
+    let raw = "";
+    req.setEncoding("utf8");
+    req.on("data", chunk => { raw += chunk; });
+    req.on("end", () => {
+      mockAgentAuthorization = req.headers.authorization || null;
+      mockAgentPayload = JSON.parse(raw);
+      res.writeHead(mockAgentAuthorization === "Bearer browser-test-token" ? 200 : 401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(mockAgentAuthorization === "Bearer browser-test-token"
+        ? { choices: [{ message: { role: "assistant", content: "Live local Agent response" } }] }
+        : { error: "unauthorized" }));
+    });
+    return;
+  }
   const requested = path.join(root, safe === "/" ? "index.html" : safe.replace(/^\/+/, ""));
   if (!requested.startsWith(root) || !fs.existsSync(requested)) {
     res.writeHead(404); res.end("Not found"); return;
@@ -59,6 +80,21 @@ try {
     await page.locator(".message.user .bubble").getByText("Prepare a short project research summary").waitFor();
     await page.locator(".message.demo .bubble").getByText(/DEMO NOTICE/i).waitFor();
 
+    await page.locator("#agent-connect").click();
+    await page.locator("#gateway-token").fill("browser-test-token");
+    await page.locator("#modal-save").click();
+    await page.getByText("Gateway reachable. Token will be verified securely on the first chat request.").waitFor();
+    let stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
+    assert.ok(!stored.includes("browser-test-token"), "Gateway token leaked into browser storage");
+
+    await page.locator("#objective-input").fill("Continue with the live local Agent");
+    await page.locator("#send-objective").click();
+    await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
+    assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
+    assert.equal(mockAgentPayload.messages.at(-1).content, "Continue with the live local Agent");
+    stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
+    assert.ok(!stored.includes("browser-test-token"), "Gateway token was persisted after live chat");
+
     await page.locator('.sidebar [data-route="providers"]').click();
     assert.equal(await page.locator('a.provider-logo-link[href="https://openai.com/"]').count(), 1);
     assert.equal(await page.locator('a.provider-name-link[href="https://openai.com/"]').count(), 1);
@@ -67,7 +103,7 @@ try {
     await page.locator("#model-label").fill("QA model");
     await page.locator("#api-key").fill("sk-test-must-not-persist");
     await page.locator("#modal-save").click();
-    const stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
+    stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("sk-test-must-not-persist"), "API key leaked into browser storage");
     assert.ok(stored.includes("gpt-4.1-mini"), "Non-secret model metadata was not saved");
   });

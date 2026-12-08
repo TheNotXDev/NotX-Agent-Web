@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Serve NotX Web locally and bridge its UI to the NotX Agent localhost gateway."""
+from __future__ import annotations
+import argparse
+import http.client
+import json
+import mimetypes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parent
+MAX_REQUEST_BYTES = 1_000_000
+MAX_RESPONSE_BYTES = 2_000_000
+AGENT_TIMEOUT_SECONDS = 120
+SAFE_ROOT_FILES = {"index.html"}
+
+class NotXWebServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    def __init__(self, address, handler, *, agent_port: int, root: Path = ROOT):
+        self.agent_port = int(agent_port)
+        self.web_root = Path(root).resolve()
+        super().__init__(address, handler)
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "NotXWeb"
+    sys_version = ""
+
+    def _send(self, status: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    def _agent_request(self, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.agent_port, timeout=AGENT_TIMEOUT_SECONDS)
+        try:
+            connection.request(method, path, body=body, headers=headers or {})
+            response = connection.getresponse()
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                self._send_json(502, {"error": "agent_response_too_large"})
+                return
+            self._send(response.status, raw, response.getheader("Content-Type", "application/json; charset=utf-8"))
+        except (OSError, http.client.HTTPException, TimeoutError):
+            self._send_json(502, {"error": "agent_gateway_unreachable"})
+        finally:
+            connection.close()
+
+    def _serve_static(self) -> None:
+        request_path = unquote(urlsplit(self.path).path)
+        relative = "index.html" if request_path == "/" else request_path.lstrip("/")
+        candidate = (self.server.web_root / relative).resolve()
+        try:
+            candidate.relative_to(self.server.web_root)
+        except ValueError:
+            self._send_json(403, {"error": "forbidden_path"})
+            return
+        allowed = relative in SAFE_ROOT_FILES or (relative.startswith("assets/") and candidate.is_file())
+        if not allowed or not candidate.is_file():
+            self._send_json(404, {"error": "not_found"})
+            return
+        try:
+            data = candidate.read_bytes()
+        except OSError:
+            self._send_json(404, {"error": "not_found"})
+            return
+        content_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+        if content_type.startswith("text/") or content_type in ("application/javascript", "application/json"):
+            content_type += "; charset=utf-8"
+        self._send(200, data, content_type)
+
+    def do_GET(self) -> None:
+        path = urlsplit(self.path).path
+        if path == "/api/agent/health":
+            self._agent_request("GET", "/health")
+        elif path.startswith("/api/"):
+            self._send_json(404, {"error": "not_found"})
+        else:
+            self._serve_static()
+
+    def do_POST(self) -> None:
+        if urlsplit(self.path).path != "/api/agent/v1/chat/completions":
+            self._send_json(404, {"error": "not_found"})
+            return
+        authorization = self.headers.get("Authorization", "")
+        bearer = authorization[7:] if authorization.startswith("Bearer ") else ""
+        if (not bearer or len(bearer) > 512
+                or any(ord(ch) < 33 or ord(ch) > 126 for ch in bearer)):
+            self._send_json(401, {"error": "agent_token_required"})
+            return
+        if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
+            self._send_json(415, {"error": "application_json_required"})
+            return
+        raw_size = self.headers.get("Content-Length")
+        if raw_size is None or not raw_size.isdigit():
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        size = int(raw_size)
+        if size < 1:
+            self._send_json(400, {"error": "invalid_body_size"})
+            return
+        if size > MAX_REQUEST_BYTES:
+            self._send_json(413, {"error": "request_too_large"})
+            return
+        body = self.rfile.read(size)
+        if len(body) != size:
+            self._send_json(400, {"error": "incomplete_body"})
+            return
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json(400, {"error": "invalid_json"})
+            return
+        if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+            self._send_json(400, {"error": "messages_array_required"})
+            return
+        self._agent_request("POST", "/v1/chat/completions", body=body, headers={
+            "Authorization": authorization, "Content-Type": "application/json",
+            "Accept": "application/json", "Content-Length": str(len(body)),
+        })
+
+    def log_message(self, fmt, *args) -> None:
+        # Never log request bodies or Authorization headers.
+        print("[NotX Web] " + fmt % args)
+
+def create_server(host: str = "127.0.0.1", port: int = 8787, agent_port: int = 8765, root: Path = ROOT):
+    if host not in ("127.0.0.1", "localhost"):
+        raise ValueError("NotX Web server is localhost-only in this build.")
+    if not 0 <= int(port) <= 65535:
+        raise ValueError("Web port must be between 0 and 65535.")
+    if not 1 <= int(agent_port) <= 65535:
+        raise ValueError("Agent gateway port must be between 1 and 65535.")
+    return NotXWebServer(("127.0.0.1", int(port)), Handler, agent_port=int(agent_port), root=root)
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run NotX Web with its local NotX Agent bridge.")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--agent-port", type=int, default=8765)
+    args = parser.parse_args()
+    try:
+        server = create_server(args.host, args.port, args.agent_port)
+    except ValueError as exc:
+        parser.error(str(exc))
+    print(f"NotX Web: http://127.0.0.1:{server.server_port}")
+    print(f"NotX Agent bridge target: 127.0.0.1:{server.agent_port}")
+    print("Loopback only. The UI token is held in page memory and is not stored by this server.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nNotX Web stopped.")
+    finally:
+        server.server_close()
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

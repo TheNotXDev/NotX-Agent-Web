@@ -2,39 +2,44 @@
 
 ## Product boundary
 
-NotX Web is a browser-based operator interface. NotX Agent remains a separate runtime project. The frontend must not import the Agent source tree, duplicate its runtime, or assume browser JavaScript is trusted.
+NotX Web is a browser-based operator interface. NotX Agent remains a separate runtime project. The frontend must not import Agent source code, duplicate its runtime, or assume browser JavaScript is trusted.
+
+## Local runtime flow
+
+Browser on 127.0.0.1:8787 -> server.py same-origin bridge -> fixed loopback target 127.0.0.1:8765 -> authenticated NotX Agent gateway -> Agent respond() -> configured provider adapter.
+
+The bridge exposes only:
+- GET /api/agent/health -> Agent GET /health.
+- POST /api/agent/v1/chat/completions -> Agent POST /v1/chat/completions.
+
+It cannot forward arbitrary hosts, arbitrary paths, filesystem requests, shell commands or non-chat API requests. It binds to loopback only. The user supplies the Agent bearer token in the UI; the page keeps it in volatile memory and sends it only to the same-origin bridge. The bridge forwards it as the Agent gateway Authorization header and never logs or persists it.
+
+The confirmed Agent gateway currently supports a health route and an OpenAI-compatible chat-completion route. It does not currently expose full projects, conversation storage, attachments, runs, approvals, tools, provider-management or messaging-integration APIs.
 
 ## Current prototype architecture
 
-- Static HTML/CSS/JavaScript application shell.
-- A route/view controller for Overview, Chat, Projects, Knowledge, Runs, Providers, Integrations and Settings.
-- A small state layer for non-secret UI preferences, conversations, projects, notes and model metadata.
-- Local demo adapter that marks unavailable backend functions explicitly.
-- Provider catalogue metadata is separate from provider branding links and configuration actions.
-
-## Target runtime architecture (proposal, not implemented)
-
-Browser UI → authenticated local API gateway → NotX Agent runtime → permission-gated tool registry → approved tools and provider adapters.
-
-The browser must never execute shell commands, access arbitrary local files, or store provider/bot credentials. A local agent bridge should expose only a narrow, versioned API on loopback or private network. Remote/VPS usage should use private networking rather than exposing the agent directly to the public internet.
-
-## Domain boundaries
-
-- Workspace: project and user-scoped resources.
-- Conversation: messages and attached-file metadata, scoped to one workspace.
-- Objective / Run: request to the Agent; status is authoritative only when received from the runtime.
-- Provider / Model: non-secret configuration metadata and capability declarations.
-- Integration: bot/channel metadata and permission scopes.
-- Permission: explicit operator approval and audit record.
+- index.html: responsive interface, local demo records and UI state.
+- server.py: loopback-only static server and strict local Agent proxy.
+- docs/: design/architecture/API contracts and provenance.
+- tests/: static checks, Python bridge tests and Playwright browser acceptance.
 
 ## Data ownership
 
-The Agent runtime is the source of truth for execution, durable conversations, attachments, access control, approvals, logs and secret references. Browser storage is only a temporary prototype store and must not be treated as encrypted or durable.
+The Agent runtime is the source of truth for model configuration, provider keys, permissions, tool execution and emergency stop. The browser stores only local UI state/conversation transcript records. Browser storage is not encrypted or durable. The Agent stores provider keys in its own private NotX config directory.
 
-## Reliability and scaling
+## Security constraints
 
-Start with a simple local deployment. Add queues, workers, caching, database replication, sharding or multiple services only after measured bottlenecks justify them. Use idempotency keys for objective submission, bounded queues/back-pressure for expensive tasks, explicit retry semantics and traceable run IDs.
+- Bind Web server and Agent gateway to loopback only.
+- Do not put provider keys into the frontend.
+- Agent bearer token is volatile page memory only; refresh clears it.
+- Server forwards only the two fixed Agent gateway routes on loopback.
+- Never log request bodies or Authorization headers.
+- Enforce bounded request/response sizes and timeouts.
+- Agent gateway itself authenticates requests and enforces emergency stop/provider state.
+- For remote/VPS use, this prototype is not ready for public exposure; it needs an explicit authenticated private-network deployment design.
 
-## Failure semantics
+## Reliability and failure semantics
 
-The UI must distinguish offline, connecting, queued, running, waiting-for-approval, succeeded, failed, cancelled and unknown states. An absent backend status is unknown or offline, never succeeded. The emergency stop is only successful after the runtime confirms cancellation.
+The UI distinguishes gateway reachability from successful authentication. A successful health check proves the gateway is listening, not that the pasted token is valid; token validity is confirmed only after the first chat request. Provider-not-configured, bad-token, emergency-stop and gateway-offline responses remain visible as request failures, not fake success.
+
+Run states, approvals and stop confirmation must be sourced from the Agent runtime before the UI can claim task execution or cancellation.

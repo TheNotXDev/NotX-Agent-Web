@@ -1,53 +1,40 @@
-# NotX Agent Local API Contract (Proposal)
+# NotX Agent Local API Contract
 
-This is a proposed integration boundary, not an implemented or approved runtime API. Confirm exact endpoint names and schemas against NotX Agent before enabling live mode.
+## Confirmed current endpoints
 
-## Transport and security
+The connected TheNotXDev/NotX-Agent main branch was inspected directly.
 
-- Bind to loopback by default.
-- Require a short-lived pairing/session credential for browser clients.
-- Use strict origin checks, CSRF protection where cookie sessions are used, and explicit CORS allow-listing.
-- Never expose raw provider keys or bot tokens to browser JavaScript.
-- Keep secrets in the Agent's secure backend store and pass references, not secret values, between components.
-- For remote use, prefer a private network tunnel and authenticated TLS; do not expose an unauthenticated agent port.
+| Agent route | Method | Authentication | Behaviour |
+|---|---|---|---|
+| /health | GET | No bearer token in current implementation | Returns a JSON status with agent NotX |
+| /v1/chat/completions | POST | Authorization: Bearer gateway token | Accepts a JSON object with messages array; returns OpenAI-compatible choices[0].message.content |
 
-## Proposed resource groups
+The chat route validates message count/content sizes, requires a non-empty user message, calls the Agent respond() function and checks the persistent emergency-stop marker before inference. The Agent gateway is localhost-only and is started with notx gateway --host 127.0.0.1 --port 8765. Its token is generated/stored by NotX Agent in its own private config and printed at startup.
 
-| Resource | Purpose |
-|---|---|
-| GET /api/v1/health | Runtime readiness and API version |
-| GET /api/v1/workspaces | List allowed workspaces |
-| GET /api/v1/projects | List/create projects |
-| GET /api/v1/conversations | Search/list conversations |
-| POST /api/v1/objectives | Submit an objective with idempotency key |
-| GET /api/v1/runs/{run_id} | Read authoritative run status |
-| POST /api/v1/runs/{run_id}/cancel | Request cancellation |
-| POST /api/v1/runs/{run_id}/approvals | Approve/deny a permission request |
-| GET /api/v1/providers | List provider/model metadata (no secrets) |
-| GET /api/v1/permissions | Read effective permission scopes |
+## Current NotX Web bridge
 
-The paths above are examples for design discussion. They must not be called until a corresponding backend implementation exists.
+server.py binds only to 127.0.0.1. It proxies only these same-origin routes:
+- GET /api/agent/health
+- POST /api/agent/v1/chat/completions
 
-## Objective payload (illustrative)
+The bridge target host is fixed to 127.0.0.1; only its port is configurable. It forwards bearer tokens only in-memory per request, never logs them, and never writes them to storage. It enforces request/response size limits and a finite upstream timeout. Non-allow-listed API routes are rejected.
+
+## Current request shape
 
     {
-      "workspace_id": "workspace-id",
-      "project_id": "project-id",
-      "conversation_id": "conversation-id",
-      "objective": "Describe the desired outcome",
-      "model_id": "provider-model-id",
-      "idempotency_key": "client-generated-unique-value",
-      "attachments": []
+      "messages": [
+        {"role": "user", "content": "Describe the objective"},
+        {"role": "assistant", "content": "Previous Agent reply"},
+        {"role": "user", "content": "Follow-up"}
+      ]
     }
 
-## Run state model
+The current Agent gateway supports system, user, and assistant roles, but the Web bridge sends only user/assistant conversation history. The Agent itself adds its system prompt, local notes and provider configuration.
 
-Only the Agent can authoritatively report: queued, running, waiting_for_approval, succeeded, failed, cancelled. UI-local states may additionally include offline and unknown but must not pretend these are backend states.
+## Not exposed by the current Agent API
 
-## Streaming
+There are no confirmed HTTP routes yet for projects, stored conversations, attachments, runs, task events, approvals, explicit cancellation, tool listing/execution, provider configuration, or Telegram/Discord/WhatsApp setup. The Web UI must not claim those functions are live. Keep those views local/draft/unavailable until matching Agent endpoints and contract tests are implemented.
 
-Prefer authenticated server-sent events or WebSocket with reconnect cursor and explicit event sequence numbers. Events should include run ID, event ID, timestamp, status and safe payload. Redact secrets and sensitive tool arguments from events/logs.
+## Security
 
-## Compatibility gate
-
-Before enabling live mode, document the actual NotX Agent route/schema/version, origin/auth model, event semantics, attachment transfer constraints, cancellation behaviour and error codes. Run contract tests against a real local Agent runtime.
+Provider API keys stay within the Agent runtime and its private configuration. Never pass provider keys through the browser. Keep the Agent bearer token in page memory, clear it on refresh/disconnect, and do not use localStorage/sessionStorage for it. The localhost bridge must not bind to LAN or public interfaces in this prototype.
