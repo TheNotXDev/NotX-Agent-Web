@@ -248,7 +248,7 @@ try {
     await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="' + activeProjectId + '"]').click();
     await page.locator('.sidebar nav [data-route="chat"]').click();
-    await page.getByText("Project-scoped conversation", { exact: true }).waitFor();
+    await page.locator(".chat-thread").getByText("Project-scoped conversation", { exact: true }).waitFor();
   });
 
   await pass("workspace JSON export, restore and secret-field filtering", async () => {
