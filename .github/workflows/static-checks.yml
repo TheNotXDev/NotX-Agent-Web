@@ -1,0 +1,18 @@
+name: Static checks
+
+on:
+  push:
+    branches: ["main", "build/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check HTML and JavaScript source
+        run: node tests/static-check.mjs
