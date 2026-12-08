@@ -28,7 +28,7 @@
 2. **Pass 2 — Brand, security and feature invariants:** PASS, 15/15 checks.
 3. **Pass 3 — HTML structure and accessibility-oriented audit:** PASS, 8/8 checks; no duplicate IDs; image alt text present; safe target=_blank links; mobile viewport and reduced-motion support present.
 
-**Browser-level limitation:** The remote workbench has no Chromium, Playwright, Puppeteer or DOM automation library installed. These three passes are static/source/structure checks, not a full browser click-through or visual regression. Run browser acceptance in a browser-capable CI/runtime before treating the responsive UI as fully verified.
+**Browser acceptance:** GitHub Actions run 48013578682 for commit 5d50df90aa4c014e43b43c03d4726810ab2d7859 completed successfully. The Playwright/Chromium suite reported all three browser passes successful: workspace navigation/projects/knowledge CRUD; objective chat/provider links/credential safety; and 390px mobile navigation/settings/overflow. The CI suite mocks remote image responses so its pass proves link markup and fallback behaviour, not that every live brand-logo CDN asset is reachable. It is a smoke/acceptance suite, not a full visual regression or exhaustive accessibility audit.
 
 ## Asset status
 
