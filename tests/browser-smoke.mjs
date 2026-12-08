@@ -96,14 +96,14 @@ try {
       assert.ok(width <= viewport.width, "Horizontal overflow at " + viewport.width + "px: " + width);
     }
     await page.setViewportSize({width:1440,height:1000});
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-action="new-project"]').click();
     await page.locator("#project-name").fill("Browser QA Workspace");
     await page.locator("#project-description").fill("Created by automated browser acceptance.");
     await page.locator("#modal-save").click();
     await page.getByText("Browser QA Workspace", { exact: true }).waitFor();
 
-    await page.locator('.sidebar [data-route="knowledge"]').click();
+    await page.locator('.sidebar nav [data-route="knowledge"]').click();
     await page.locator('.page-head [data-action="new-note"]').click();
     await page.locator("#note-title").fill("Acceptance Note");
     await page.locator("#note-body").fill("A small piece of local workspace knowledge.");
@@ -112,25 +112,25 @@ try {
     await page.locator("#knowledge-search").fill("small piece");
     await page.getByText("Acceptance Note", { exact: true }).waitFor();
     const browserProjectId = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").projects.find(p => p.name === "Browser QA Workspace").id);
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="personal"]').click();
-    await page.locator('.sidebar [data-route="overview"]').click();
+    await page.locator('.sidebar nav [data-route="overview"]').click();
     assert.equal(await page.locator('.stat:has-text("Objectives") strong').innerText(), "0");
     assert.equal(await page.locator('.stat:has-text("Knowledge items") strong').innerText(), "0");
-    await page.locator('.sidebar [data-route="knowledge"]').click();
+    await page.locator('.sidebar nav [data-route="knowledge"]').click();
     await page.getByText("No knowledge added yet").waitFor();
     assert.equal(await page.getByText("Acceptance Note", { exact: true }).count(), 0);
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="' + browserProjectId + '"]').click();
-    await page.locator('.sidebar [data-route="overview"]').click();
+    await page.locator('.sidebar nav [data-route="overview"]').click();
     assert.equal(await page.locator('.stat:has-text("Objectives") strong').innerText(), "0");
     assert.equal(await page.locator('.stat:has-text("Knowledge items") strong').innerText(), "1");
-    await page.locator('.sidebar [data-route="knowledge"]').click();
+    await page.locator('.sidebar nav [data-route="knowledge"]').click();
     await page.getByText("Acceptance Note", { exact: true }).waitFor();
   });
 
   await pass("objective chat, provider links and credential safety", async () => {
-    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.locator('.sidebar nav [data-route="chat"]').click();
     assert.equal(await page.locator("#chat-attachment").getAttribute("aria-label"), "Attach a plain-text file, maximum 32 KB");
     assert.equal(await page.locator('[data-action="attach-file"]').getAttribute("aria-controls"), "chat-attachment");
     await page.locator("#objective-input").fill("Prepare a short project research summary");
@@ -156,12 +156,12 @@ try {
     await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
     assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
     await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
-    await page.locator('.sidebar [data-route="overview"]').click();
+    await page.locator('.sidebar nav [data-route="overview"]').click();
     await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
-    await page.locator('.sidebar [data-route="runs"]').click();
+    await page.locator('.sidebar nav [data-route="runs"]').click();
     await page.getByText("Run lifecycle API", { exact: true }).waitFor();
     await page.getByText("Not exposed", { exact: true }).first().waitFor();
-    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.locator('.sidebar nav [data-route="chat"]').click();
     assert.match(mockAgentPayload.messages.at(-1).content, /Continue with the live local Agent/);
     for (let i = 0; i < 21; i++) {
       const marker = "History turn " + i;
@@ -209,7 +209,7 @@ try {
     stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token was persisted after live chat");
 
-    await page.locator('.sidebar [data-route="providers"]').click();
+    await page.locator('.sidebar nav [data-route="providers"]').click();
     assert.equal(await page.locator('a.provider-logo-link[href="https://openai.com/"]').count(), 1);
     assert.equal(await page.locator('a.provider-name-link[href="https://openai.com/"]').count(), 1);
     await page.locator('[data-config-provider="openai"]').click();
@@ -225,7 +225,7 @@ try {
     stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("sk-test-must-not-persist"), "API key leaked into browser storage");
     assert.ok(stored.includes("gpt-4.1-mini"), "Non-secret model metadata was not saved");
-    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.locator('.sidebar nav [data-route="chat"]').click();
     page.once("dialog", dialog => dialog.accept());
     await page.locator('.page-head [data-action="delete-conversation"]').click();
     await page.getByText("No saved objectives").waitFor();
@@ -239,19 +239,19 @@ try {
     await page.locator(".message.demo .bubble").getByText(/DEMO NOTICE/i).waitFor();
     const activeProjectId = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").activeProject);
     assert.ok(activeProjectId && activeProjectId !== "personal");
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="personal"]').click();
-    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.locator('.sidebar nav [data-route="chat"]').click();
     await page.getByText("No saved objectives").waitFor();
     assert.equal(await page.getByText("Project-scoped conversation", { exact: true }).count(), 0);
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="' + activeProjectId + '"]').click();
-    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.locator('.sidebar nav [data-route="chat"]').click();
     await page.getByText("Project-scoped conversation", { exact: true }).waitFor();
   });
 
   await pass("workspace JSON export, restore and secret-field filtering", async () => {
-    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('.sidebar nav [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
     const downloadPromise = page.waitForEvent("download");
     await page.locator('[data-action="export"]').click();
@@ -312,7 +312,7 @@ try {
     assert.equal(restored.unknownSecret, undefined);
 
     const badBackup = { format: "notx-web-workspace", version: 99, workspace: backup.workspace };
-    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('.sidebar nav [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
     await page.locator('[data-action="import-workspace"]').click();
     await page.locator("#workspace-import-file").setInputFiles({
@@ -366,7 +366,7 @@ try {
     await page.locator("#mobile-menu").click();
     assert.ok(await page.locator("#sidebar").evaluate(el => el.classList.contains("open")));
     assert.equal(await page.locator("#mobile-menu").getAttribute("aria-expanded"), "true");
-    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('.sidebar nav [data-route="settings"]').click();
     assert.ok(!(await page.locator("#sidebar").evaluate(el => el.classList.contains("open"))));
     await page.locator('[data-settings-tab="permissions"]').click();
     await page.locator('[data-permission="web"]').check();
@@ -387,10 +387,10 @@ try {
     await page.getByText("Welcome to NotX").waitFor();
     await page.locator("[data-modal-close]").click();
     await page.locator("#mobile-menu").click();
-    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('.sidebar nav [data-route="projects"]').click();
     assert.ok(!(await page.locator("#modal-backdrop").evaluate(el => el.classList.contains("open"))), "Skipped onboarding reopened on route change");
     await page.locator("#mobile-menu").click();
-    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('.sidebar nav [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
     await page.locator('[data-action="restart-onboarding"]').click();
     await page.getByText("Welcome to NotX").waitFor();
