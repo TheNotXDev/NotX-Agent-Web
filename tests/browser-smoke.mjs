@@ -155,6 +155,9 @@ try {
     await page.locator("#send-objective").click();
     await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
     assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
+    const firstLiveChatPayload = structuredClone(mockAgentPayload);
+    assert.match(firstLiveChatPayload.messages.at(-1).content, /research-notes.md/);
+    assert.match(firstLiveChatPayload.messages.at(-1).content, /Key finding: the local Agent gateway accepts chat-completion requests/);
     await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
     await page.locator('.sidebar nav [data-route="overview"]').click();
     await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
@@ -188,8 +191,6 @@ try {
     await page.locator("#send-objective").click();
     await page.getByText(/exceeds the Agent's 50,000-character limit/).waitFor();
     assert.equal(mockAgentPayload, lastSuccessfulPayload, "Oversized user message was sent to the Agent gateway");
-    assert.match(mockAgentPayload.messages.at(-1).content, /research-notes.md/);
-    assert.match(mockAgentPayload.messages.at(-1).content, /Key finding: the local Agent gateway accepts chat-completion requests/);
     assert.equal(await page.locator("#attachment-preview").count(), 1);
     assert.equal(await page.locator("#attachment-preview").isHidden(), true);
     await page.locator("#chat-attachment").setInputFiles({
