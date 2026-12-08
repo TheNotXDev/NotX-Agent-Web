@@ -2,13 +2,13 @@
 
 **You Set the Goal. I’ll Find My Path.**
 
-NotX Web is the independent, local-first workspace for the NotX Agent ecosystem. It gives the operator one place to define objectives, organise projects, review knowledge, configure model providers and integrations, and inspect task state.
+NotX Web is the independent, local-first workspace for the NotX Agent ecosystem. It provides one place to define objectives, organise projects, review knowledge, configure model providers and integrations, and inspect task state.
 
 > **Current status: frontend prototype / offline demo.** A NotX Agent backend is not connected. Demo mode does not call an AI provider, execute tools, inspect attached files, or connect messaging bots.
 
 ## Run locally
 
-Open index.html in a modern browser. The prototype has no build step or package installation.
+Open index.html in a modern browser. The prototype has no build step for everyday use.
 
 ## Product principles
 
@@ -16,9 +16,9 @@ Open index.html in a modern browser. The prototype has no build step or package 
 - Local-first operator control with visible permission boundaries.
 - Honest offline/demo states; no fabricated model replies or task progress.
 - Fixed graphite / crimson brand palette; no theme chooser.
-- The user's original NotX mascot artwork is the brand identity. Do not redraw, replace, stylise, or animate it.
+- The owner's original NotX mascot artwork is the brand identity. Do not redraw, replace, stylise or animate it.
 - No standalone X emblem and no Grok/xAI provider entry.
-- Provider logos are brand assets; provider logo and name links open the provider's official website. Configure actions are separate.
+- Provider logos and names link to official provider websites; Configure is a separate action.
 
 ## Frontend areas
 
@@ -32,7 +32,7 @@ API keys and bot tokens are never saved to localStorage or sessionStorage and ar
 
 This repository is separate from TheNotXDev/NotX-Agent. Do not merge the frontend into the Agent repository. Integrate only through a separately reviewed, versioned local API contract.
 
-## Development documents
+## Development docs
 
 - docs/IMPLEMENTATION_PLAN.md
 - docs/ARCHITECTURE.md
@@ -41,10 +41,20 @@ This repository is separate from TheNotXDev/NotX-Agent. Do not merge the fronten
 - docs/ASSET_PROVENANCE.md
 - VERIFICATION.md
 
-Run static checks with Node.js 22 or later:
+## Checks
+
+Static source check:
 
     node tests/static-check.mjs
 
-## Licensing
+Full three-pass Chromium browser smoke suite (requires Node.js 22+ and npm):
 
-NotX Web source and NotX mascot assets are not granted a public reuse licence by this repository. AI provider marks remain the property of their respective owners. Third-party icon assets are documented in the asset provenance file.
+    npm install --no-save playwright
+    npx playwright install --with-deps chromium
+    node tests/browser-smoke.mjs
+
+GitHub Actions runs both checks on feature-branch pushes and pull requests.
+
+## Asset and licensing notes
+
+The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. AI provider marks remain the property of their respective owners. Third-party icon assets are documented in docs/ASSET_PROVENANCE.md.

@@ -1,4 +1,4 @@
-name: Static checks
+name: Checks
 
 on:
   push:
@@ -16,3 +16,17 @@ jobs:
           node-version: 22
       - name: Check HTML and JavaScript source
         run: node tests/static-check.mjs
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test runner
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run three browser smoke passes
+        run: node tests/browser-smoke.mjs
