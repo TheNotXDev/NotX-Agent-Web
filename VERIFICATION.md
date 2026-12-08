@@ -79,3 +79,26 @@ This is a functional local frontend prototype with live model-chat bridging, not
 ## Test reporting rule
 
 For each new vertical slice, run three independent checks. If any check fails, fix it and rerun all three for that slice. Do not record environmental blockers as passes. Do not claim zero bugs beyond tested scope.
+
+
+## 2026-12-09 repository and contract reconciliation
+
+### Exact-head test-fix evidence
+
+- Commit `0989ae807fcfbf3052ad33a0bf92916dc796f1e0` fixes the project-scoped conversation browser assertion in `tests/browser-smoke.mjs`.
+- GitHub Actions run [#19](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48168207320) completed successfully on that exact commit: **5/5 jobs passed**.
+- The browser job reported all four passes: six-stage onboarding/responsive shell/workspace CRUD; objective chat/provider links/credential safety; workspace JSON export/restore/secret filtering; mobile navigation/theme removal/safe settings.
+- Static checks passed. Bridge tests and launchers passed on Ubuntu, Windows and macOS.
+- A later documentation-only commit `53cb9124c6f2fefbf9d17a6a22fd2a9d74088c19` updated the implementation plan. Its new workflow is being run separately; no application source or test code changed in that documentation commit.
+
+### Newly verified product dependencies
+
+- Current `TheNotXDev/NotX-Agent` `main` gateway exposes `GET /health` and authenticated `POST /v1/chat/completions`. It does not expose objective-run, tool-execution, approval, run-status or cancellation HTTP routes. NotX Web must describe the current integration as model chat only.
+- NotX Agent PR #15 is open and unmerged. It must not be treated as part of Agent `main`; its gateway diff does not add Web-facing run/approval/cancellation endpoints.
+- The newer uploaded `NotX-Web-Redesigned.html` is a local demo/UI reference, not a replacement for this branch's functional application: it makes no Agent network request, submits demo-only replies, and its Stop control is disabled.
+- The uploaded Project Pack specifies official provider marks only. The current LobeHub-hosted icon feed has not been verified as an official source for every mark; use text-only provider labels until per-provider official-source provenance is recorded.
+- The newer HTML contains 12 embedded PNG pose candidates, but those images are not yet a separately verified, vendored asset pack in this repository. Preserve the supplied bytes and add them only with a pose mapping and SHA-256 manifest. Do not generate replacement mascot art.
+
+### Current release boundary
+
+The branch is still a functional local frontend prototype with live model-chat bridging, not a complete autonomous agent interface. Runs, tools, approvals, cancellation and Emergency Stop acknowledgement remain unavailable until the targeted NotX Agent branch exposes and tests corresponding HTTP contracts. Browser localStorage and exported backups remain plaintext; they are not encrypted storage or an E2E privacy implementation. Physical Android/Termux and live-provider acceptance remain separate operator tests.
