@@ -1,48 +1,81 @@
 # Verification Log
 
-## Repository / plan gate
+## Repository baseline and change control
 
-- [x] Located TheNotXDev/NotX-Agent-Web in the connected GitHub account.
+- [x] Located the existing TheNotXDev/NotX-Agent-Web repository.
 - [x] Confirmed it is separate from TheNotXDev/NotX-Agent.
-- [x] Confirmed original main contained only a 16-byte README and one initial commit.
-- [x] Created build/notx-web-foundation from main.
-- [x] Committed docs/IMPLEMENTATION_PLAN.md to the feature branch.
+- [x] Original main contained only a 16-byte README and one initial commit.
+- [x] All implementation work remains on build/notx-web-foundation.
 - [x] main remains untouched.
+- [x] After a sandbox reset, checked the GitHub tree and restored exact existing file contents; existing files were not blindly regenerated.
 
-## Foundation implementation slice
+## Implemented frontend features
 
-- [x] Added standalone responsive frontend source (index.html).
-- [x] Added product README, architecture, design system, backend API proposal and asset provenance.
-- [x] Added static GitHub Actions workflow and Node static checker.
-- [x] Added offline/demo disclosure and no-provider-request behavior.
-- [x] Added Overview, Objectives/Chat, Projects, Knowledge, Runs, Providers, Integrations and Settings views.
-- [x] Added local project/knowledge/conversation state and JSON export/delete controls.
-- [x] Added provider logo/name links to provider websites with separate configure actions.
-- [x] Added temporary-only API key and bot-token fields; no secret persistence or network transmission.
-- [x] Removed theme chooser and Grok/xAI provider entries.
-- [x] Kept mascot animation out of scope.
+- [x] Responsive application shell and navigation.
+- [x] Overview, chat, Projects, Knowledge, Runs, Providers, Integrations and Settings views.
+- [x] Six-stage onboarding: Welcome, Model preference, Permissions, Personality, Review, Complete.
+- [x] Onboarding Back, saved-step resume after refresh, Skip for current page session, and explicit restart.
+- [x] Project and knowledge create/edit/delete/search flows in browser-local storage.
+- [x] Conversation creation, project scoping, search and explicit delete with confirmation.
+- [x] Overview counts, recent activity, chat lists and Knowledge search are scoped to the active project; switching projects selects only a conversation from that project.
+- [x] Chat request context is bounded to the Agent gateway's 40-message limit; new user messages above 50,000 characters are rejected before forwarding.
+- [x] Plain-text attachments: TXT, MD, JSON, CSV, YAML, LOG and source-text files; 32 KB max; unsupported binary/PDF/image formats are rejected.
+- [x] Attachments are included in the submitted chat message; browser acceptance covers content forwarding, preview clearing, binary rejection and size limits. The browser workspace schema is revalidated on startup/save/restore and drops unknown credential-like fields.
+- [x] Versioned full-workspace JSON export/import, backup validation, duplicate-ID rejection, secret-field filtering and delete-local-data controls.
+- [x] Provider catalogue with official-site links; Configure stores non-secret local metadata only.
+- [x] Telegram/Discord non-secret draft forms; WhatsApp clearly marked planned/unavailable.
+- [x] Fixed graphite/crimson appearance; no theme chooser.
+- [x] No Grok/xAI entry and no standalone X brand mark.
+- [x] Original NotX banner is referenced from the separate Agent repository without modification. The separate square owner-provided mascot image and complete original pose pack are not yet committed as local Web assets; no replacement mascot was generated.
 
-## Three-pass checks for the foundation slice
+## Current NotX Agent integration (verified against Agent main)
 
-1. **Pass 1 — Static source / JavaScript syntax:** PASS. Node VM parsed all inline JavaScript and static assertions passed.
-2. **Pass 2 — Brand, security and feature invariants:** PASS, 15/15 checks.
-3. **Pass 3 — HTML structure and accessibility-oriented audit:** PASS, 8/8 checks; no duplicate IDs; image alt text present; safe target=_blank links; mobile viewport and reduced-motion support present.
+- [x] Local-only Python bridge on 127.0.0.1.
+- [x] Same-origin GET /api/agent/health maps to Agent GET /health.
+- [x] Same-origin POST /api/agent/v1/chat/completions maps to Agent POST /v1/chat/completions.
+- [x] Bearer token held in page memory only; cleared by refresh/disconnect and never persisted/logged.
+- [x] Fixed loopback upstream, strict route allow-list, Host/Origin checks, request/response limits and bounded upstream timeout.
+- [x] UI distinguishes gateway reachable from authenticated chat endpoint.
+- [x] Overview and Runs state that chat is available but run/tool/approval/cancellation APIs are not exposed.
 
-**Browser acceptance:** GitHub Actions run 48013578682 for commit 5d50df90aa4c014e43b43c03d4726810ab2d7859 completed successfully. The Playwright/Chromium suite reported all three browser passes successful: workspace navigation/projects/knowledge CRUD; objective chat/provider links/credential safety; and 390px mobile navigation/settings/overflow. The CI suite mocks remote image responses so its pass proves link markup and fallback behaviour, not that every live brand-logo CDN asset is reachable. It is a smoke/acceptance suite, not a full visual regression or exhaustive accessibility audit.
+**Critical Agent capability limitation:** the inspected Agent gateway invokes Agent respond(), and the current respond() implementation calls providers.chat_completion(). It does not dispatch registered tools. The current Agent gateway exposes no HTTP run lifecycle, approvals, cancellation, tool execution, binary file attachment, provider configuration or messaging-integration endpoints. NotX Web cannot implement or claim those as live without a separately reviewed change to the NotX Agent repository.
 
-## Asset status
+## Local three-pass checks for the current working slice
 
-- [x] Existing owner-provided NotX banner is referenced from the separate NotX Agent repo and is not modified.
-- [ ] Owner's 12 original transparent mascot poses imported into this repository and hash-verified. They are not yet in this repository; do not create replacement poses.
-- [ ] Verify remote provider logo image loading in a network-enabled browser. LobeHub logo URLs and provider website links are present; offline fallback remains text-based.
+1. **Pass 1 — static/JavaScript/Python/platform syntax:** PASS. Node static checker, browser-test JavaScript parse, embedded app JavaScript parse, Python compilation, Unix launcher syntax and launcher help passed.
+2. **Pass 2 — feature/security/restore invariants:** PASS. Project isolation and overview counts, conversation deletion, text attachment constraints, full workspace backup/restore schema, credential filtering, provider URL sanitization, localStorage sanitization, token non-persistence, loopback/Host/Origin validation and honest Agent API status passed; all 9 Python bridge unit tests passed.
+3. **Pass 3 — structure/accessibility/browser coverage:** PASS. 16 static IDs with no duplicates, static image alt text, dynamic attachment and import control labels, onboarding dialog semantics, reduced motion, four viewport widths, project isolation, backup restore, secret filtering, malformed backup rejection and platform CI wiring were checked. The test runner will execute the actual Chromium interactions in GitHub Actions.
 
-## Known constraints
+## GitHub Actions browser history
 
-- NotX Agent backend is not connected; live model inference, tool execution, messaging bot connections, secure secret vault, durable data and emergency stop remain unavailable.
-- Provider icons depend on an external static icon CDN and may not load offline.
-- Browser localStorage is not encrypted and must not store secrets.
-- No production backend contract has been confirmed; docs/BACKEND_API_CONTRACT.md is only a proposal.
+- [x] Previous feature-branch commit 5955f020a27b716d07ab23ad278fcbd0fb45c850 completed all three jobs successfully (static, bridge and Chromium).
+- [ ] The current uncommitted slice includes conversation deletion, text attachments, project isolation, versioned workspace backup/restore, localStorage sanitization, corrected chat/run status, Host/Origin validation, Windows/macOS/Linux launchers and expanded browser tests. Its new exact-head GitHub Actions run must pass before this slice is marked CI-verified.
+
+## Platform status
+
+- [x] Local Python bridge tests run successfully in the current editing environment.
+- [ ] Windows CI matrix run for current launcher/bridge changes.
+- [ ] macOS CI matrix run for current launcher/bridge changes.
+- [ ] Linux CI matrix run for current launcher/bridge changes.
+- [ ] Physical Android/Termux test. README contains a proposed Termux startup sequence, but no real phone run has been performed.
+- [ ] Live end-to-end test against an actual configured NotX Agent gateway/provider. Chromium uses a mock same-origin Agent for deterministic browser tests.
+
+## Remaining work / blockers
+
+- Agent objective-run/tool execution orchestration and HTTP APIs, real run state, approvals, cancellation and emergency-stop status.
+- Secure encrypted local conversation/project storage. Current browser localStorage is plaintext and is not a secure vault; do not store highly sensitive content.
+- Durable attachment storage and real binary/PDF/image parsing/transfer.
+- Provider/model configuration and live verification through Agent APIs. Current Provider Configure saves local metadata only; actual model setup is via the NotX Agent CLI.
+- Real Telegram/Discord/WhatsApp adapters and authenticated connections.
+- Production data lifecycle/search guarantees and encrypted at-rest storage; the current localStorage store and exported backups are plaintext.
+- Vendor/verify official provider logo assets for offline use.
+- Commit the owner-provided original square mascot image and complete pose pack locally, with source hashes; do not redraw or substitute the mascot.
+- Full visual regression, accessibility audit and physical device testing.
+
+## Honest release status
+
+This is a functional local frontend prototype with live model-chat bridging, not a complete autonomous NotX Web product. The current Agent backend contract is too narrow for tool execution and run management. Do not mark the project 100% complete or production-ready until the remaining dependencies above are implemented and verified.
 
 ## Test reporting rule
 
-For each later task, run three independent passes. If any pass fails, fix it and rerun all three for that task. Do not record environmental blockers as passes. Do not claim zero bugs beyond the tested scope.
+For each new vertical slice, run three independent checks. If any check fails, fix it and rerun all three for that slice. Do not record environmental blockers as passes. Do not claim zero bugs beyond tested scope.

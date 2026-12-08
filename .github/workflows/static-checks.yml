@@ -18,7 +18,11 @@ jobs:
         run: node tests/static-check.mjs
 
   bridge-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,6 +30,14 @@ jobs:
           python-version: "3.12"
       - name: Test localhost bridge and request validation
         run: python -m unittest discover -s tests -p "test_server.py" -v
+      - name: Check Unix launcher
+        if: runner.os != 'Windows'
+        run: |
+          sh -n start.sh
+          sh start.sh --help
+      - name: Check Windows launcher
+        if: runner.os == 'Windows'
+        run: start.bat --help
 
   browser-smoke:
     runs-on: ubuntu-latest

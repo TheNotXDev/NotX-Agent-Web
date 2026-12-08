@@ -111,10 +111,28 @@ try {
     await page.getByText("Acceptance Note", { exact: true }).waitFor();
     await page.locator("#knowledge-search").fill("small piece");
     await page.getByText("Acceptance Note", { exact: true }).waitFor();
+    const browserProjectId = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").projects.find(p => p.name === "Browser QA Workspace").id);
+    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('[data-select-project="personal"]').click();
+    await page.locator('.sidebar [data-route="overview"]').click();
+    assert.equal(await page.locator('.stat:has-text("Objectives") strong').innerText(), "0");
+    assert.equal(await page.locator('.stat:has-text("Knowledge items") strong').innerText(), "0");
+    await page.locator('.sidebar [data-route="knowledge"]').click();
+    await page.getByText("No knowledge added yet").waitFor();
+    assert.equal(await page.getByText("Acceptance Note", { exact: true }).count(), 0);
+    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('[data-select-project="' + browserProjectId + '"]').click();
+    await page.locator('.sidebar [data-route="overview"]').click();
+    assert.equal(await page.locator('.stat:has-text("Objectives") strong').innerText(), "0");
+    assert.equal(await page.locator('.stat:has-text("Knowledge items") strong').innerText(), "1");
+    await page.locator('.sidebar [data-route="knowledge"]').click();
+    await page.getByText("Acceptance Note", { exact: true }).waitFor();
   });
 
   await pass("objective chat, provider links and credential safety", async () => {
     await page.locator('.sidebar [data-route="chat"]').click();
+    assert.equal(await page.locator("#chat-attachment").getAttribute("aria-label"), "Attach a plain-text file, maximum 32 KB");
+    assert.equal(await page.locator('[data-action="attach-file"]').getAttribute("aria-controls"), "chat-attachment");
     await page.locator("#objective-input").fill("Prepare a short project research summary");
     await page.locator("#send-objective").click();
     await page.locator(".message.user .bubble").getByText("Prepare a short project research summary").waitFor();
@@ -127,11 +145,67 @@ try {
     let stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token leaked into browser storage");
 
+    await page.locator("#chat-attachment").setInputFiles({
+      name: "research-notes.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("Key finding: the local Agent gateway accepts chat-completion requests.")
+    });
+    await page.locator("#attachment-preview").getByText(/research-notes.md/).waitFor();
     await page.locator("#objective-input").fill("Continue with the live local Agent");
     await page.locator("#send-objective").click();
     await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
     assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
-    assert.equal(mockAgentPayload.messages.at(-1).content, "Continue with the live local Agent");
+    await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
+    await page.locator('.sidebar [data-route="overview"]').click();
+    await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
+    await page.locator('.sidebar [data-route="runs"]').click();
+    await page.getByText("Run lifecycle API", { exact: true }).waitFor();
+    await page.getByText("Not exposed", { exact: true }).first().waitFor();
+    await page.locator('.sidebar [data-route="chat"]').click();
+    assert.match(mockAgentPayload.messages.at(-1).content, /Continue with the live local Agent/);
+    for (let i = 0; i < 21; i++) {
+      const marker = "History turn " + i;
+      const responsePromise = page.waitForResponse(response =>
+        response.url().endsWith("/api/agent/v1/chat/completions") &&
+        (response.request().postData() || "").includes(marker)
+      );
+      await page.locator("#objective-input").fill(marker);
+      await page.locator("#send-objective").click();
+      await responsePromise;
+      await page.waitForFunction(expected => {
+        const state = JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}");
+        const conversation = (state.conversations || []).find(c => c.id === state.activeConversation);
+        const messages = conversation?.messages || [];
+        const userIndex = messages.findIndex(m => m.role === "user" && m.text === expected);
+        return userIndex >= 0 && messages[userIndex + 1]?.role === "agent" &&
+          messages[userIndex + 1]?.text === "Live local Agent response";
+      }, marker);
+    }
+    assert.equal(mockAgentPayload.messages.length, 40, "Web chat must respect the Agent gateway's 40-message request limit");
+    assert.equal(mockAgentPayload.messages.at(-1).content, "History turn 20");
+    const lastSuccessfulPayload = mockAgentPayload;
+    await page.locator("#objective-input").fill("x".repeat(50001));
+    await page.locator("#send-objective").click();
+    await page.getByText(/exceeds the Agent's 50,000-character limit/).waitFor();
+    assert.equal(mockAgentPayload, lastSuccessfulPayload, "Oversized user message was sent to the Agent gateway");
+    assert.match(mockAgentPayload.messages.at(-1).content, /research-notes.md/);
+    assert.match(mockAgentPayload.messages.at(-1).content, /Key finding: the local Agent gateway accepts chat-completion requests/);
+    assert.equal(await page.locator("#attachment-preview").count(), 1);
+    assert.equal(await page.locator("#attachment-preview").isHidden(), true);
+    await page.locator("#chat-attachment").setInputFiles({
+      name: "diagram.png",
+      mimeType: "image/png",
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47])
+    });
+    await page.getByText(/Only plain-text files are supported here/).waitFor();
+    assert.equal(await page.locator("#attachment-preview").isHidden(), true);
+    await page.locator("#chat-attachment").setInputFiles({
+      name: "too-large.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.alloc(32769, "a")
+    });
+    await page.getByText("Text attachment limit is 32 KB per file.").waitFor();
+    assert.equal(await page.locator("#attachment-preview").isHidden(), true);
     stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token was persisted after live chat");
 
@@ -141,11 +215,150 @@ try {
     await page.locator('[data-config-provider="openai"]').click();
     await page.locator("#model-id").fill("gpt-4.1-mini");
     await page.locator("#model-label").fill("QA model");
+    await page.locator("#base-url").fill("https://api.openai.com/v1?api_key=embedded-secret");
     await page.locator("#api-key").fill("sk-test-must-not-persist");
+    await page.locator("#modal-save").click();
+    await page.getByText(/Base URL must be an HTTP\(S\) endpoint without embedded credentials/).waitFor();
+    assert.ok(await page.locator("#modal-backdrop").evaluate(el => el.classList.contains("open")));
+    await page.locator("#base-url").fill("https://api.openai.com/v1");
     await page.locator("#modal-save").click();
     stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("sk-test-must-not-persist"), "API key leaked into browser storage");
     assert.ok(stored.includes("gpt-4.1-mini"), "Non-secret model metadata was not saved");
+    await page.locator('.sidebar [data-route="chat"]').click();
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator('.page-head [data-action="delete-conversation"]').click();
+    await page.getByText("No saved objectives").waitFor();
+    stored = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    assert.equal(stored.conversations.length, 0, "Deleted conversation remained in local storage");
+
+    await page.locator("#agent-connect").click();
+    await page.locator("#new-objective-top").click();
+    await page.locator("#objective-input").fill("Project-scoped conversation");
+    await page.locator("#send-objective").click();
+    await page.locator(".message.demo .bubble").getByText(/DEMO NOTICE/i).waitFor();
+    const activeProjectId = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").activeProject);
+    assert.ok(activeProjectId && activeProjectId !== "personal");
+    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('[data-select-project="personal"]').click();
+    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.getByText("No saved objectives").waitFor();
+    assert.equal(await page.getByText("Project-scoped conversation", { exact: true }).count(), 0);
+    await page.locator('.sidebar [data-route="projects"]').click();
+    await page.locator('[data-select-project="' + activeProjectId + '"]').click();
+    await page.locator('.sidebar [data-route="chat"]').click();
+    await page.getByText("Project-scoped conversation", { exact: true }).waitFor();
+  });
+
+  await pass("workspace JSON export, restore and secret-field filtering", async () => {
+    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('[data-settings-tab="storage"]').click();
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator('[data-action="export"]').click();
+    const download = await downloadPromise;
+    const downloadPath = await download.path();
+    const exported = JSON.parse(fs.readFileSync(downloadPath, "utf8"));
+    assert.equal(exported.format, "notx-web-workspace");
+    assert.equal(exported.version, 1);
+    assert.ok(exported.workspace && Array.isArray(exported.workspace.projects));
+
+    const backup = {
+      format: "notx-web-workspace",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      workspace: {
+        projects: [{ id: "restore-home", name: "Restored Workspace", description: "Imported from a backup.", createdAt: 1 }],
+        activeProject: "restore-home",
+        conversations: [{
+          id: "restore-chat", title: "Restored conversation", createdAt: 2, projectId: "restore-home", preview: "Restored body",
+          messages: [{ role: "user", text: "Restored body", time: 3 }]
+        }],
+        notes: [{ id: "restore-note", title: "Restored note", body: "Restored note body", updatedAt: 4, projectId: "restore-home" }],
+        models: [{
+          id: "restore-model", providerId: "openai", providerName: "OpenAI", label: "Restored model",
+          modelId: "gpt-4.1-mini", baseUrl: "https://api.openai.com/v1?api_key=MUST_NOT_IMPORT_BASE_URL_SECRET", apiKey: "MUST_NOT_IMPORT_PROVIDER_KEY"
+        }],
+        permissions: { connectedApps: false, web: true, global: false, terminal: true },
+        integrations: {
+          telegram: { ownerId: "123", allowedUsers: "123,456", homeChat: "-100", botToken: "MUST_NOT_IMPORT_TELEGRAM_TOKEN" },
+          discord: { ownerId: "789", allowedUsers: "789", homeChannel: "chan", token: "MUST_NOT_IMPORT_DISCORD_TOKEN" }
+        },
+        personality: "concise",
+        setup: { provider: "openai", modelId: "gpt-4.1-mini" },
+        onboardingComplete: true,
+        unknownSecret: "MUST_NOT_IMPORT_UNKNOWN_SECRET"
+      }
+    };
+    await page.locator('[data-action="import-workspace"]').click();
+    await page.locator("#workspace-import-file").setInputFiles({
+      name: "notx-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(backup))
+    });
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator("#modal-save").click();
+    await page.getByText("Restored Workspace", { exact: true }).waitFor();
+    const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    assert.equal(restored.activeProject, "restore-home");
+    assert.equal(restored.conversations[0].messages[0].text, "Restored body");
+    assert.equal(restored.notes[0].body, "Restored note body");
+    assert.equal(restored.models[0].modelId, "gpt-4.1-mini");
+    assert.equal(restored.models[0].apiKey, undefined);
+    assert.equal(restored.models[0].baseUrl, "", "Unsafe imported endpoint query was not removed");
+    assert.equal(restored.integrations.telegram.botToken, undefined);
+    assert.equal(restored.integrations.discord.token, undefined);
+    const serialized = JSON.stringify(restored);
+    assert.ok(!serialized.includes("MUST_NOT_IMPORT"));
+    assert.equal(restored.unknownSecret, undefined);
+
+    const badBackup = { format: "notx-web-workspace", version: 99, workspace: backup.workspace };
+    await page.locator('.sidebar [data-route="settings"]').click();
+    await page.locator('[data-settings-tab="storage"]').click();
+    await page.locator('[data-action="import-workspace"]').click();
+    await page.locator("#workspace-import-file").setInputFiles({
+      name: "unsupported-version.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(badBackup))
+    });
+    await page.locator("#modal-save").click();
+    await page.getByText(/Unsupported NotX Web backup version/).waitFor();
+    const afterRejected = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    assert.equal(afterRejected.activeProject, "restore-home", "Unsupported backup changed the active workspace");
+    await page.locator("[data-modal-close]").click();
+
+    const duplicateBackup = {
+      format: "notx-web-workspace", version: 1,
+      workspace: { ...backup.workspace, projects: [
+        { id: "duplicate", name: "First duplicate" },
+        { id: "duplicate", name: "Second duplicate" }
+      ] }
+    };
+    await page.locator('[data-action="import-workspace"]').click();
+    await page.locator("#workspace-import-file").setInputFiles({
+      name: "duplicate-ids.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(duplicateBackup))
+    });
+    await page.locator("#modal-save").click();
+    await page.getByText(/duplicate resource IDs/).waitFor();
+    const afterDuplicateRejected = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    assert.equal(afterDuplicateRejected.activeProject, "restore-home", "Duplicate-ID backup changed the workspace");
+    await page.locator("[data-modal-close]").click();
+
+    const tampered = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    tampered.apiKey = "LOCAL_STORAGE_INJECTED_API_KEY";
+    tampered.integrations.telegram.botToken = "LOCAL_STORAGE_INJECTED_BOT_TOKEN";
+    tampered.models[0].apiKey = "LOCAL_STORAGE_INJECTED_MODEL_KEY";
+    tampered.models[0].baseUrl = "https://api.openai.com/v1?api_key=LOCAL_STORAGE_INJECTED_URL_KEY";
+    await page.evaluate(value => localStorage.setItem("notx-web-workspace-v1", JSON.stringify(value)), tampered);
+    await page.reload();
+    const sanitized = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+    const sanitizedText = JSON.stringify(sanitized);
+    assert.ok(!sanitizedText.includes("LOCAL_STORAGE_INJECTED"));
+    assert.equal(sanitized.apiKey, undefined);
+    assert.equal(sanitized.integrations.telegram.botToken, undefined);
+    assert.equal(sanitized.models[0].apiKey, undefined);
+    assert.equal(sanitized.models[0].baseUrl, "");
   });
 
   await pass("mobile navigation, theme removal and safe settings", async () => {

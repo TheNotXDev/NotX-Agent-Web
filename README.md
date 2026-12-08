@@ -4,11 +4,14 @@
 
 NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
 
-> Current status: local frontend + Agent gateway bridge. Live model responses require the separate NotX Agent runtime, a configured model and its authenticated localhost gateway.
+> **Current integration scope:** NotX Web can connect to the separate Agent's local chat-completions endpoint. The current Agent `respond()` path calls the configured model; it does not run registered tools. Run tracking, approvals, task cancellation, attachment-file APIs and bot integrations are not exposed by the current Agent gateway.
 
 ## Run with NotX Agent
 
-1. Configure a provider/model in the separate NotX Agent install by running notx model.
+1. Configure a provider/model in the separate NotX Agent install:
+
+       notx model
+
 2. Start the authenticated Agent API in one terminal:
 
        notx gateway --host 127.0.0.1 --port 8765
@@ -18,41 +21,42 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
 
        python server.py
 
-4. Open http://127.0.0.1:8787, choose Connect Agent, and paste the bearer token.
+   Or use `sh start.sh` on Linux/macOS/Termux, or `start.bat` on Windows.
+4. Open `http://127.0.0.1:8787`, choose **Connect Agent**, and paste the bearer token.
 
-The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, serves only the app and assets, and forwards only health and chat-completion requests to 127.0.0.1 at the configured Agent port. It never writes the bearer token to disk or logs it.
+The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, checks Host/Origin, serves only the app and approved assets, and forwards only health and chat-completion requests to `127.0.0.1` at the configured Agent port. It never writes the bearer token to disk or logs it.
 
-Change the Agent port with python server.py --agent-port 8765 (default 8765). Change the Web port with python server.py --port 8787 (default 8787). Public/LAN binding is intentionally rejected.
+Change the Agent port with `python server.py --agent-port 8765` (default 8765). Change the Web port with `python server.py --port 8787` (default 8787). Public/LAN binding is intentionally rejected.
 
-## Run frontend-only
+## Platform notes
 
-Open index.html directly to review offline/demo UI. It cannot connect to the Agent from file://; use python server.py for the local bridge.
+- **Windows:** run `start.bat` (Python 3 required).
+- **macOS / Linux:** run `sh start.sh` (Python 3 required).
+- **Android / Termux:** install Python with `pkg install python`, clone/download this repository, run `sh start.sh`, then open `http://127.0.0.1:8787` in the phone browser. The NotX Agent gateway must also be running on the same device for this loopback bridge.
+- **Real-device status:** CI checks Windows, macOS and Linux. Android/Termux has not yet been verified on a physical device.
 
 ## First-run onboarding
 
 The first visit opens a six-stage setup flow: Welcome, Model preference, Permissions, Personality, Review and Complete. Use Back/Continue to move through stages; progress and non-secret preferences are saved locally so the flow can resume after a page refresh. Skip for now dismisses the wizard for the current page session. Restart it at Settings → Storage → Restart first-run setup.
 
-Onboarding records a preferred provider/model ID and intended permission preferences only. It does not request API keys, connect a provider, or grant Agent permissions. Configure provider credentials in the separate NotX Agent CLI (notx model); the Agent runtime remains the authority for actual access and approvals. Global access defaults off. No theme chooser is included.
+Onboarding records a preferred provider/model ID and intended permission preferences only. It does not request API keys, connect a provider, or grant Agent permissions. Configure provider credentials in the separate NotX Agent CLI (`notx model`); the Agent runtime remains the authority for actual access and approvals. Global access defaults off. No theme chooser is included.
 
-## Product principles
+## Frontend features and limits
 
-- Objective-first, not a generic chatbot.
-- Local-first operator control with visible permission boundaries.
-- Fixed graphite / crimson brand palette; no theme chooser.
-- The owner's original NotX mascot artwork is the brand identity. Do not redraw, replace, stylise or animate it.
-- No standalone X emblem and no Grok/xAI provider entry.
-- Provider logos and names link to official provider websites; Configure is separate.
-- No fabricated tool execution, approvals or run status.
+- Overview, objective chat, Projects, Knowledge, Runs, Providers, Integrations and Settings.
+- Local Projects, conversations and knowledge notes support create/edit/delete/search as applicable. Chat conversations can be deleted explicitly; deleting a project also removes its local conversations and notes.
+- Export a versioned NotX Web JSON backup and restore it later. Restore validates the schema, version, size, record limits and project IDs; unknown fields, API keys, bot tokens and unsafe provider URLs are discarded.
+- Chat supports plain-text, Markdown, JSON, CSV, YAML, log and source-text attachments up to 32 KB. File text is included in the submitted user message. Images and PDFs are not accepted because the Agent gateway has no file-attachment endpoint.
+- Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
+- Provider logo/name links open provider websites; Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
+- Telegram/Discord screens save local non-secret drafts only. WhatsApp is planned. No bot connection is made.
+- Runs displays real API capability limits. The current Agent gateway exposes no run lifecycle, approvals, cancellation or tool-status endpoints.
 
-## Security boundary
+## Security and data boundaries
 
-The Agent remains a separate runtime and owns provider credentials, tool permissions, emergency stop and execution. NotX Web never receives the provider key. The user pastes only the Agent gateway bearer token into the page; it is held in memory and forwarded through the local same-origin bridge. It is not stored in localStorage/sessionStorage or written to server logs. The bridge only targets loopback and two allow-listed paths. Do not expose it publicly.
+The Agent remains a separate runtime and owns provider credentials, access policy and emergency stop. NotX Web never receives the provider key. The user pastes only the Agent gateway bearer token into the page; it is held in memory and forwarded through the local same-origin bridge. It is not stored in localStorage/sessionStorage or written to server logs. The bridge checks the loopback Host and same-origin browser requests and only targets two allow-listed Agent routes. Do not expose it publicly.
 
-The local demo workspace uses browser storage for non-secret project/conversation/knowledge records. Browser storage is not encrypted and is not a production data vault.
-
-## Frontend areas
-
-Overview, objective chat, Projects, Knowledge, Runs, Providers, Integrations and Settings. Projects/knowledge/chat records are local to this browser prototype. Runs and real integrations require Agent endpoints not yet exposed by the current Agent gateway.
+The local prototype stores projects, conversations, notes, model metadata and text attachment content in browser localStorage. Startup and save operations revalidate the allow-listed workspace schema; unknown fields, provider keys, bot tokens and unsafe base URLs are discarded. Provider base URLs containing userinfo, query strings or fragments are rejected. **The stored workspace data is still not encrypted at rest. Do not store highly sensitive content in this prototype.** Local browser storage is not a secure vault or durable database. Exported JSON backups are also plaintext and must be kept private.
 
 ## Development docs
 
@@ -67,8 +71,14 @@ Overview, objective chat, Projects, Knowledge, Runs, Providers, Integrations and
 
     node tests/static-check.mjs
     python -m unittest discover -s tests -p "test_server.py" -v
+    sh -n start.sh
+    sh start.sh --help
     npm install --no-save playwright
     npx playwright install --with-deps chromium
     node tests/browser-smoke.mjs
 
-GitHub Actions runs static, bridge and browser checks on feature-branch pushes and pull requests.
+GitHub Actions runs static and browser checks, and the bridge/launch tests on Ubuntu, Windows and macOS.
+
+## Asset and licensing notes
+
+The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The currently referenced banner is the original asset from the separate NotX Agent repository. AI provider marks remain the property of their respective owners. Third-party icon assets are documented in docs/ASSET_PROVENANCE.md.

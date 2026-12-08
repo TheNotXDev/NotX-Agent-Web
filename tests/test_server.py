@@ -65,4 +65,18 @@ class BridgeTests(unittest.TestCase):
     def test_non_loopback_bind_is_rejected(self):
         with self.assertRaises(ValueError): create_server(host="0.0.0.0",port=8787,agent_port=8765)
 
+    def test_untrusted_host_header_is_rejected(self):
+        status,body,_=self.request("GET","/",headers={"Host":"attacker.example"})
+        self.assertEqual(status,403)
+        self.assertEqual(json.loads(body)["error"],"untrusted_host")
+    def test_cross_origin_request_is_rejected(self):
+        status,body,_=self.request("GET","/",headers={"Origin":"https://attacker.example"})
+        self.assertEqual(status,403)
+        self.assertEqual(json.loads(body)["error"],"cross_origin_request_blocked")
+    def test_same_origin_health_request_is_allowed(self):
+        origin=f"http://127.0.0.1:{self.web_port}"
+        status,body,_=self.request("GET","/api/agent/health",headers={"Origin":origin})
+        self.assertEqual(status,200)
+        self.assertEqual(json.loads(body)["agent"],"NotX")
+
 if __name__=="__main__": unittest.main()

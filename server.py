@@ -44,6 +44,19 @@ class Handler(BaseHTTPRequestHandler):
     def _send_json(self, status: int, payload: dict) -> None:
         self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
 
+    def _local_origin_allowed(self) -> bool:
+        host = self.headers.get("Host", "").strip().lower()
+        port = self.server.server_port
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if host not in allowed_hosts:
+            self._send_json(403, {"error": "untrusted_host"})
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin.strip().lower() != "http://" + host:
+            self._send_json(403, {"error": "cross_origin_request_blocked"})
+            return False
+        return True
+
     def _agent_request(self, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> None:
         connection = http.client.HTTPConnection("127.0.0.1", self.server.agent_port, timeout=AGENT_TIMEOUT_SECONDS)
         try:
@@ -83,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, data, content_type)
 
     def do_GET(self) -> None:
+        if not self._local_origin_allowed():
+            return
         path = urlsplit(self.path).path
         if path == "/api/agent/health":
             self._agent_request("GET", "/health")
@@ -92,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_static()
 
     def do_POST(self) -> None:
+        if not self._local_origin_allowed():
+            return
         if urlsplit(self.path).path != "/api/agent/v1/chat/completions":
             self._send_json(404, {"error": "not_found"})
             return
