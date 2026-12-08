@@ -37,7 +37,7 @@ jobs:
           sh start.sh --help
       - name: Check Windows launcher
         if: runner.os == 'Windows'
-        run: start.bat --help
+        run: cmd /c start.bat --help
 
   browser-smoke:
     runs-on: ubuntu-latest
