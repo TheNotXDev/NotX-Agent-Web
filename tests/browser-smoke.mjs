@@ -402,7 +402,7 @@ try {
   });
 
   assert.deepEqual(pageErrors, [], "Browser page errors were reported: " + pageErrors.join("; "));
-  console.log("All three browser smoke passes passed.");
+  console.log("All four browser smoke passes passed.");
 } finally {
   await browser.close();
   await new Promise(resolve => server.close(resolve));

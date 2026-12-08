@@ -74,7 +74,7 @@ The local prototype stores projects, conversations, notes, model metadata and te
     sh -n start.sh
     sh start.sh --help
     npm install --no-save playwright
-    npx playwright install --with-deps chromium
+    npx playwright install --with-deps --only-shell chromium
     node tests/browser-smoke.mjs
 
 GitHub Actions runs static and browser checks, and the bridge/launch tests on Ubuntu, Windows and macOS.
