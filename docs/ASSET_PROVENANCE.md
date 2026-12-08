@@ -8,19 +8,36 @@ The NotX Agent repository currently contains an owner-provided banner at:
 - https://raw.githubusercontent.com/TheNotXDev/NotX-Agent/main/assets/notx-readme-banner.webp
 - Source repository: https://github.com/TheNotXDev/NotX-Agent
 
-This banner is reused as supplied; it is not modified. The 12 transparent mascot-pose PNG files from the owner's separate pose pack are not yet present in this repository. Do not create replacement poses. Add those exact binaries in a later asset-import commit after verifying file hashes against the owner-provided pack.
+This banner is reused as supplied; it is not modified. The uploaded `NotX-Web-Project-Pack(1).zip` contains only the original banner and portrait; it does not include standalone pose PNG files. The newer owner-uploaded `NotX-Web-Redesigned.html` contains 12 embedded transparent PNG pose candidates in its `MASCOT_POSES` object. During the 2026-12-09 audit, those data URIs were extracted without image editing. They are owner-supplied candidate assets, but have not yet been matched against a separate original pose-pack manifest or added as standalone repository files. Do not create replacement poses. Before using them as bundled assets, import the exact bytes, preserve alpha/transparency, map each pose to its key, and verify the SHA-256 values below.
 
-## AI provider marks
+## Provider logo policy
 
-Provider marks are loaded from LobeHub's curated static AI/LLM logo collection:
-- Repository: https://github.com/lobehub/lobe-icons
-- Static PNG package: @lobehub/icons-static-png
-- License: MIT; Copyright (c) 2023 LobeHub.
-- The provider's trademarks and names remain the property of their respective owners.
-- Logos are linked to the relevant provider's official website. Configuration actions are separate from brand links.
+The Project Pack's `PROVIDER_ASSET_MANIFEST.md` is the controlling product requirement: **official provider assets only**. The current Web branch loads marks from LobeHub's third-party icon collection. Its MIT library license does not, by itself, prove that each file is an official provider-distributed logo or satisfy the owner's provenance requirement. Treat those marks as unverified and non-final.
 
-External logo delivery can fail offline or under content-blocking networks; provider text remains available as a graceful fallback. Before production release, pin icon asset versions and vendor the permitted exact files with attribution/license notices.
+Until each provider's exact logo is verified from an official provider source and recorded with source URL, retrieved date, variant, format, trademark/use conditions and SHA-256, display a text label linked to the provider's official website. Do not substitute invented marks or rely on remote third-party logo delivery for offline operation. Configuration remains a separate action from the provider-site link.
 
 ## Disallowed
 
 No xAI/Grok entry or logo, no fabricated provider marks, no third-party mascot, no AI-generated or hand-drawn replacement for the owner's mascot.
+
+
+## Embedded pose candidate inventory — 2026-12-09
+
+Source: owner-uploaded `NotX-Web-Redesigned.html`, `MASCOT_POSES` object. The PNG files were extracted from the original data URIs; dimensions and hashes below describe those extracted bytes. These hashes establish identity for future import but do not prove equivalence with a separate master pose pack.
+
+| Pose key | Extracted file | Dimensions | SHA-256 |
+|---|---|---:|---|
+| angry | embedded-01.png | 377 × 329 | `01ff39524d9e5741e4b3ec04159b4715fb65734199167498a8b082eabda6070f` |
+| idea | embedded-02.png | 359 × 341 | `beed344ed540764fbbe026dd28cd415f13830c71335b0eba693357b3b8dea1c0` |
+| laughing | embedded-03.png | 372 × 320 | `56fcc71b3893d9f836085f0a39a804d20124bf55d56384776135cfd8b12c2221` |
+| presenting | embedded-04.png | 383 × 327 | `cb36ba53a314af0baf76b803523020e57c95b0918bd34b6fc5f211a1b0aa1942` |
+| reach | embedded-05.png | 377 × 330 | `4f97973202ecf5dd2a55325167e9966fa97027b735bc8146720c92ef987f89d9` |
+| relaxed | embedded-06.png | 345 × 324 | `9d0d5782252eaf0082842cf3bdae08d516d4af006eb82be8673841cabb514193` |
+| showcase | embedded-07.png | 384 × 332 | `fa05a1c496207ec611f56ebdab3c76ab63255f1d1d821fcc6a35d385207b5b00` |
+| sleeping | embedded-08.png | 384 × 271 | `6715c646c9a5615343a1a4dc4f7426c1d3a591a5eebb0b6292d4ed8c35108721` |
+| thinking | embedded-09.png | 371 × 318 | `2524d49fae2449e49b94bc4467c8f6851368c9028ca4ef9aeeca7292a2b424ae` |
+| thumbs-up | embedded-10.png | 375 × 332 | `b3401be163d6842ba8ea62c09e1979ba7ab528c5dc237cb728fca327979b944f` |
+| waving | embedded-11.png | 352 × 323 | `e559f7917b9fe7ff9d94b3d6aed1bc838bc225b24117a87fbf898f907b400752` |
+| working | embedded-12.png | 376 × 304 | `1fae5ece7bb339b6c5717d4317b29d71e0765df4554a440abcefa73409dcc207` |
+
+Do not edit these images. When the standalone files are imported, preserve these hashes or document an explicit source-of-truth mismatch and resolve it before shipping.
