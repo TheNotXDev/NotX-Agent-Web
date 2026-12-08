@@ -176,6 +176,7 @@ try {
     await page.locator("#mobile-menu").click();
     await page.locator('.sidebar [data-route="projects"]').click();
     assert.ok(!(await page.locator("#modal-backdrop").evaluate(el => el.classList.contains("open"))), "Skipped onboarding reopened on route change");
+    await page.locator("#mobile-menu").click();
     await page.locator('.sidebar [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
     await page.locator('[data-action="restart-onboarding"]').click();
