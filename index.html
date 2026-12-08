@@ -126,7 +126,7 @@ function openAgentConnection(){
 }
 
 function loadState(){try{const raw=localStorage.getItem(STORE_KEY);if(raw){const parsed=JSON.parse(raw);const restored=Object.assign(structuredClone(initial),normalizeImportedWorkspace(parsed));try{localStorage.setItem(STORE_KEY,JSON.stringify(restored))}catch(writeError){console.warn("Sanitized workspace could not be written back to browser storage",writeError)}return restored}}catch(e){console.warn("Local workspace could not be read or validated",e)}return structuredClone(initial)}
-function saveState(){try{state=Object.assign(structuredClone(initial),normalizeImportedWorkspace(state));localStorage.setItem(STORE_KEY,JSON.stringify(state));return true}catch(e){toast("Browser storage could not validate or save this workspace. Changes may not survive refresh.");return false}}
+function saveState(){try{const sanitized=Object.assign(structuredClone(initial),normalizeImportedWorkspace(state));localStorage.setItem(STORE_KEY,JSON.stringify(sanitized));return true}catch(e){toast("Browser storage could not validate or save this workspace. Changes may not survive refresh.");return false}}
 function toast(message){const node=document.createElement("div");node.className="toast";node.textContent=message;$("#toast-region").append(node);setTimeout(()=>node.remove(),3800)}
 function activeProject(){return state.projects.find(p=>p.id===state.activeProject)||state.projects[0]}
 function activeConversation(){return state.conversations.find(c=>c.id===state.activeConversation)||null}
