@@ -145,3 +145,50 @@ Each task is completed as a vertical slice, then tested in three independent pas
 ## 10. Change control
 
 Work in `build/notx-web-foundation`. Make small, reviewable commits by task. Do not force-push, rewrite `main`, alter the NotX Agent repository, or claim production readiness. Once all planned tasks pass, open a pull request for review rather than merging automatically.
+
+
+## 11. Audit addendum — 2026-12-09
+
+This addendum supersedes older assumptions where the uploaded NotX Web Project Pack, the newer `NotX-Web-Redesigned.html`, or the current NotX Agent repository provide more recent evidence. It does not replace the task gates above.
+
+### Verified repository and source baseline
+
+- The working repository is `TheNotXDev/NotX-Agent-Web`; all work stays on `build/notx-web-foundation`. The initial `main` branch remains unchanged and must stay unchanged until the owner chooses to merge a reviewed PR.
+- The existing feature branch is the implementation base. Do not replace its `index.html` wholesale with the newer standalone HTML: the feature branch already contains the local Agent bridge and browser/bridge tests, while the uploaded standalone HTML is a visual/demo prototype with no network request to NotX Agent.
+- The uploaded standalone HTML contains useful visual refinements and 12 embedded PNG pose candidates. Those embedded images are supplied reference material, not yet a separately verified asset package. Preserve their bytes; map and hash them before importing them as local assets. Do not redraw, recolour, crop destructively, animate, or invent additional mascot artwork.
+- The uploaded Project Pack's provider asset manifest is authoritative for this product: provider logos are text-only until each exact logo is verified from an official provider source and its provenance is recorded. The current branch's third-party curated logo feed is not sufficient evidence of official-source provenance for final release. Keep provider names linked to official provider websites; use text labels until approved logo files are available.
+- The brand exclusions remain: no standalone X emblem, no Grok/xAI entry or logo in the Web UI, no mascot animation, and no generic Hermes branding or copied Hermes source.
+
+### Verified NotX Agent dependency boundary
+
+The current NotX Agent `main` gateway exposes only:
+- `GET /health`
+- `POST /v1/chat/completions` (authenticated bearer token; model chat response)
+
+The current gateway calls the model response path. It does not expose Web-facing HTTP endpoints for objective-run orchestration, registered tool execution, run events/history, approval requests, cancellation, or an Emergency Stop acknowledgement. The local Web chat bridge may therefore expose real model chat only. The Runs screen and related controls must remain explicitly unavailable until matching Agent APIs exist and are merged into the Agent branch being targeted.
+
+NotX Agent PR #15 is open and unmerged. Its CLI/runtime and tool work must not be treated as part of Agent `main`; inspection of its gateway diff did not identify new Web-facing run/approval/cancellation routes. Do not build the Web against unmerged PR behavior or change the Agent repository as part of this Web-only task.
+
+### Updated execution sequence
+
+1. **Task 0 — Repository, source and contract audit:** completed as an inspection baseline. Keep the current main/feature separation and record external blockers honestly.
+2. **Task 1 — Design and asset reconciliation:** apply the uploaded redesign's visual direction to the existing functional app in small screen-level changes; import only owner-supplied mascot images after exact-byte hashes and pose mapping are recorded; change unverified provider logo art to text labels.
+3. **Task 2 — Workspace shell and onboarding:** verify desktop, tablet and narrow Android layouts, navigation, first-run flow, restart, keyboard focus, reduced motion, and visible Agent connection states.
+4. **Task 3 — Conversations, projects and knowledge:** verify project isolation, chat continuation, supported text attachments, search, export/restore, and deletion. Clearly disclose that browser localStorage and exports are plaintext and not a secure vault.
+5. **Task 4 — Agent bridge and provider status:** retain the fixed loopback, same-origin, bearer-token-in-memory bridge. Verify live chat only against the current Agent API contract; keep provider configuration metadata-only in Web and configure real credentials through the Agent CLI.
+6. **Task 5 — Runs, permissions and stop semantics:** show real run/approval/cancellation states only after an authenticated Agent API contract and implementation exist. Until then, label those functions unavailable; never simulate a running task or successful stop.
+7. **Task 6 — Security and data lifecycle:** define and test secret handling, plaintext disclosure, project boundaries, deletion semantics, backup handling, and the future encrypted durable-storage dependency before any production privacy claim.
+8. **Task 7 — Cross-platform and accessibility acceptance:** run CI on Linux, Windows and macOS; perform manual desktop/mobile accessibility and visual review; keep physical Android/Termux and live-provider results as separate operator tests, not inferred from CI.
+9. **Task 8 — Release review:** run the full three-pass gate on every changed slice, reconcile docs and asset manifests, verify a clean checkout/package, then open a review PR. Do not merge automatically.
+
+### Gate reporting for the current test-only fix
+
+Commit `0989ae807fcfbf3052ad33a0bf92916dc796f1e0` fixes a brittle project-conversation browser-test locator. On its exact-head Actions run, static checks, all four browser smoke passes, and Linux/Windows bridge jobs passed. The macOS job remained queued at the time of this addendum; the parent revision had passed the same macOS bridge job, and the fix changed only the browser test file. Record the exact-head macOS rerun as pending until GitHub reports a result. Do not describe this as a fully green exact-head matrix yet.
+
+### Three independent reviews for each implementation slice
+
+- **Review A — correctness:** static/syntax validation, API/schema contract, state transitions, data isolation and error handling.
+- **Review B — security and truthfulness:** no secret persistence, no unsafe network/path behavior, honest offline/demo/API states, correct delete/export semantics.
+- **Review C — user experience and platform:** browser interaction, keyboard/accessibility, reduced motion, responsive viewports and relevant OS/launcher matrix.
+
+A slice advances only when all three reviews pass. Environmental or unavailable checks stay pending; they are never converted into passes.
