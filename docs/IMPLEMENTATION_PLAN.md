@@ -72,7 +72,7 @@ NotX is an objective-driven agent interface, not a generic chatbot. The interfac
 
 ### G. Providers and integrations
 - Provider catalogue (no Grok/xAI) with genuine logos, provider names, official-site links, and separate configure actions.
-- Provider configuration UI for API-compatible endpoint/base URL, model ID, display name, and temporary credential entry.
+- Provider configuration UI for non-secret provider/model metadata only (base URL, model ID and display name). Credentials and live provider verification stay in the NotX Agent CLI/runtime; the Web form must not collect API keys.
 - Provider connectivity check must be disabled/demo-labelled until a backend adapter exists.
 - Telegram and Discord configuration drafts with owner/admin, allow-list, destination, and command permissions; secrets are discarded and not persisted.
 - WhatsApp may be shown only as planned/not connected until its adapter exists.
