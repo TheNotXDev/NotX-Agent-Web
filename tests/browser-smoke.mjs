@@ -269,11 +269,25 @@ try {
   await pass("workspace JSON export, restore and secret-field filtering", async () => {
     await page.locator('.sidebar nav [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
-    const downloadPromise = page.waitForEvent("download");
-    await page.locator('[data-action="export"]').click();
-    const download = await downloadPromise;
-    const downloadPath = await download.path();
-    const exported = JSON.parse(fs.readFileSync(downloadPath, "utf8"));
+    const exportedText = await page.evaluate(async () => {
+      let capturedBlob = null;
+      const createObjectURL = URL.createObjectURL;
+      const anchorClick = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = blob => {
+        capturedBlob = blob;
+        return createObjectURL.call(URL, blob);
+      };
+      HTMLAnchorElement.prototype.click = function () {};
+      try {
+        document.querySelector('[data-action="export"]').click();
+        if (!capturedBlob) throw new Error("Workspace export did not create a Blob");
+        return await capturedBlob.text();
+      } finally {
+        URL.createObjectURL = createObjectURL;
+        HTMLAnchorElement.prototype.click = anchorClick;
+      }
+    });
+    const exported = JSON.parse(exportedText);
     assert.equal(exported.format, "notx-web-workspace");
     assert.equal(exported.version, 1);
     assert.ok(exported.workspace && Array.isArray(exported.workspace.projects));
