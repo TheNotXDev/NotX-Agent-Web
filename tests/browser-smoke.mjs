@@ -1,5 +1,6 @@
 import { chromium as cdpClient } from "playwright-core";
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,8 +35,19 @@ const server = http.createServer((req, res) => {
   if (!requested.startsWith(root) || !fs.existsSync(requested)) {
     res.writeHead(404); res.end("Not found"); return;
   }
-  res.writeHead(200, { "Content-Type": requested.endsWith(".html") ? "text/html; charset=utf-8" : "text/plain" });
-  fs.createReadStream(requested).pipe(res);
+  const isHtml = requested.endsWith(".html");
+  let body = fs.readFileSync(requested);
+  const headers = { "Content-Type": isHtml ? "text/html; charset=utf-8" : "text/plain" };
+  if (isHtml) {
+    const nonce = randomBytes(18).toString("base64url");
+    body = Buffer.from(body.toString("utf8").replace("<script>", '<script nonce="' + nonce + '">'));
+    headers["Content-Security-Policy"] =
+      "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; " +
+      "script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; " +
+      "connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+  }
+  res.writeHead(200, headers);
+  res.end(body);
 });
 
 await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
