@@ -28,6 +28,9 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
             self._send(200,{"approvals":[]})
         elif self.path=="/v1/emergency-stop":
             self._send(200,{"stopped":False})
+        elif self.path=="/v1/browser/status":
+            self._send(200,{"engine":"Obscura","version":"0.2.8","binary_verified":True,
+                            "tools_enabled":True,"access_mode":"custom","ready":True})
         else: self._send(404,{"error":"not_found"})
     def do_POST(self):
         received["path"]=self.path
@@ -196,6 +199,15 @@ class BridgeTests(unittest.TestCase):
             headers={"Authorization":"Bearer bridge-test-token"})
         self.assertEqual(status,200)
         self.assertEqual(received["path"],"/v1/runs/"+run_id+"/events?after_id=4")
+
+    def test_browser_readiness_status_is_forwarded_to_authenticated_agent(self):
+        received.clear()
+        status,body,_=self.request("GET","/api/agent/v1/browser/status",
+            headers={"Authorization":"Bearer bridge-test-token"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/browser/status")
+        self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+        self.assertTrue(json.loads(body)["ready"])
 
     def test_approval_cancel_and_emergency_stop_routes_are_allowlisted(self):
         received.clear()
