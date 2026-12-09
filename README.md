@@ -66,6 +66,7 @@ The local prototype stores projects, conversations, notes, model metadata and te
 - docs/DESIGN_SYSTEM.md
 - docs/BACKEND_API_CONTRACT.md
 - docs/ASSET_PROVENANCE.md
+- docs/OBSCURA.md
 - VERIFICATION.md
 
 ## Checks
