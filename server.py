@@ -213,14 +213,28 @@ class Handler(BaseHTTPRequestHandler):
             self._agent_request("GET", "/health")
         elif path == "/api/browser/status":
             self._obscura_status()
-        elif path == "/api/agent/v1/conversations" or (
-            path.startswith("/api/agent/v1/conversations/") and
-            "/" not in path.removeprefix("/api/agent/v1/conversations/").strip("/")
+        elif (
+            path in {
+                "/api/agent/v1/conversations", "/api/agent/v1/runs",
+                "/api/agent/v1/approvals", "/api/agent/v1/emergency-stop",
+            }
+            or (path.startswith("/api/agent/v1/conversations/")
+                and "/" not in path.removeprefix("/api/agent/v1/conversations/").strip("/"))
+            or re.fullmatch(r"/api/agent/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)
         ):
             authorization = self._valid_agent_authorization()
             if authorization:
                 self._agent_request("GET", path.removeprefix("/api/agent") + (("?" + parsed.query) if parsed.query else ""),
                                     headers={"Authorization": authorization, "Accept": "application/json"})
+        elif path.startswith("/api/agent/v1/approvals/"):
+            approval_id=path.removeprefix("/api/agent/v1/approvals/")
+            if not re.fullmatch(r"[0-9a-f]{32}", approval_id):
+                self._send_json(404, {"error":"not_found"})
+                return
+            authorization=self._valid_agent_authorization()
+            if authorization:
+                self._agent_request("GET", path.removeprefix("/api/agent"),
+                                    headers={"Authorization":authorization,"Accept":"application/json"})
         elif path.startswith("/api/"):
             self._send_json(404, {"error": "not_found"})
         else:
@@ -243,7 +257,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_origin_allowed():
             return
         api_path = urlsplit(self.path).path
-        if api_path not in ("/api/agent/v1/chat/completions", "/api/agent/v1/conversations", "/api/agent/v1/objectives"):
+        allowed = (
+            api_path in {
+                "/api/agent/v1/chat/completions", "/api/agent/v1/conversations",
+                "/api/agent/v1/objectives", "/api/agent/v1/runs",
+                "/api/agent/v1/emergency-stop",
+            }
+            or re.fullmatch(r"/api/agent/v1/runs/[0-9a-fA-F-]{36}/cancel", api_path)
+            or re.fullmatch(r"/api/agent/v1/approvals/[0-9a-f]{32}", api_path)
+        )
+        if not allowed:
             self._send_json(404, {"error": "not_found"})
             return
         authorization = self._valid_agent_authorization()
@@ -277,6 +300,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "messages_array_required"})
                 return
             upstream_path = "/v1/chat/completions"
+        elif api_path == "/api/agent/v1/runs":
+            if (not isinstance(payload, dict) or "objective" not in payload
+                    or set(payload) - {"objective", "project_id", "conversation_id"}):
+                self._send_json(400, {"error": "invalid_objective"})
+                return
+            upstream_path = "/v1/runs"
+        elif api_path == "/api/agent/v1/emergency-stop":
+            if payload:
+                self._send_json(400, {"error": "invalid_emergency_stop"})
+                return
+            upstream_path = "/v1/emergency-stop"
+        elif re.fullmatch(r"/api/agent/v1/runs/[0-9a-fA-F-]{36}/cancel", api_path):
+            if payload:
+                self._send_json(400, {"error": "invalid_cancel_request"})
+                return
+            upstream_path = api_path.removeprefix("/api/agent")
+        elif re.fullmatch(r"/api/agent/v1/approvals/[0-9a-f]{32}", api_path):
+            if set(payload) != {"decision"} or payload.get("decision") not in ("approve", "deny"):
+                self._send_json(400, {"error": "invalid_approval_decision"})
+                return
+            upstream_path = api_path.removeprefix("/api/agent")
         elif api_path == "/api/agent/v1/objectives":
             if (not isinstance(payload, dict) or "objective" not in payload
                     or set(payload) - {"objective", "project_id", "conversation_id"}):
