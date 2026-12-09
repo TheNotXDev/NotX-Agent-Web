@@ -140,7 +140,7 @@ def download_archive(asset: ReleaseAsset, destination: Path) -> None:
 def _safe_destination(root: Path, archive_name: str) -> Path:
     normalized = archive_name.replace("\\", "/")
     relative = PurePosixPath(normalized)
-    if relative.is_absolute() or not relative.parts or any(part in {"", ".", ".."} for part in relative.parts):
+    if relative.is_absolute() or not relative.parts or any(part in {"", ".", ".."} or ":" in part for part in relative.parts):
         raise RuntimeError(f"Unsafe path in Obscura archive: {archive_name!r}")
     target = (root / Path(*relative.parts)).resolve()
     root_resolved = root.resolve()
@@ -170,7 +170,7 @@ def safe_extract_tar(archive_path: Path, destination: Path) -> None:
                 raise RuntimeError(f"Could not read archive member {member.name!r}")
             with source, target.open("wb") as output:
                 shutil.copyfileobj(source, output, CHUNK_SIZE)
-            target.chmod(member.mode & 0o755)
+            target.chmod((member.mode & 0o755) or 0o644)
 
 
 def safe_extract_zip(archive_path: Path, destination: Path) -> None:
@@ -208,10 +208,10 @@ def install_obscura(
     if install_dir is None:
         install_dir = Path.home() / ".notx" / "engines" / "obscura" / VERSION
     install_dir = install_dir.expanduser().resolve()
-    if install_dir.exists() and any(install_dir.iterdir()):
+    if install_dir.exists():
         raise RuntimeError(
-            f"Install directory is not empty: {install_dir}. "
-            "Move the existing directory before reinstalling."
+            f"Install directory already exists: {install_dir}. "
+            "Move it aside or choose a different --install-dir before reinstalling."
         )
     install_dir.parent.mkdir(parents=True, exist_ok=True)
 
@@ -258,12 +258,13 @@ def install_obscura(
         install_dir.parent.mkdir(parents=True, exist_ok=True)
         staging.rename(install_dir)
 
-    installed_executable = install_dir / executable_name
+    executable_relative = executable.relative_to(extract_root)
+    worker_relative = worker.relative_to(extract_root)
+    installed_executable = install_dir / executable_relative
     if os.name != "nt":
         installed_executable.chmod(installed_executable.stat().st_mode | 0o111)
-        (install_dir / worker_name).chmod(
-            (install_dir / worker_name).stat().st_mode | 0o111
-        )
+        installed_worker = install_dir / worker_relative
+        installed_worker.chmod(installed_worker.stat().st_mode | 0o111)
     return installed_executable
 
 
