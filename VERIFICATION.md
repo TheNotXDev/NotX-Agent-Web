@@ -165,3 +165,31 @@ The latest green run verifies the Web repository's current CI scope; it does not
 - [x] Exact-head run #87 passed 5/5 jobs, including Obscura browser smoke and Python bridge/installer tests on Ubuntu, Windows and macOS: [GitHub Actions run #87](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48236987417), commit `3dc4eb056d27c599b5d8e15435dfd0b9c6eb2d51`.
 - [ ] Project Pack original mascot files were verified by size, WebP signature and SHA-256, but were not yet imported as binary files in the Web repository. The hero banner still uses a remote Agent-repository URL.
 - [ ] Physical Android/Termux testing remains pending; the official Obscura v0.2.8 release provides no Android/Termux binary.
+
+
+## Asynchronous Agent run integration — 2026-12-09
+
+### Web branch exact-head evidence
+
+- [x] Objectives page submits asynchronous run requests when the connected Agent supports the candidate API.
+- [x] Runs page lists Agent-backed run history, detail state, recent events and per-run tool-step outcomes.
+- [x] Pending approvals are fetched from the Agent and decisions are sent through the authenticated local bridge.
+- [x] Per-run cancellation and global Emergency STOP are wired to authenticated Agent routes; the UI waits for backend acknowledgement and does not claim completion prematurely.
+- [x] Refresh/reconnect path can reattach to saved Agent run IDs and continue polling the durable Agent run record.
+- [x] Workspace import preserves the browser's existing Terms acceptance instead of resetting the launch gate.
+- [x] Exact Web commit `f79c277b98a02f27a6c12dc541b9d969a0a5d03f` passed [Actions run #208](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48253613895): static checks, Obscura browser smoke and Python bridge/launcher tests on Ubuntu, Windows and macOS (**5/5 jobs**).
+
+### Agent candidate state
+
+- [x] Agent run API work is isolated in Draft PR #17, branch `feature/web-local-api-v1`, based on `integration/v1-final-candidate`.
+- [x] Candidate implements durable run/event records, Agent permission-checked objective execution, scoped approval broker, cooperative cancellation, persistent Emergency STOP control, restart recovery and active-conversation delete protection.
+- [ ] Agent PR #17 exact latest-head Actions matrix has not yet been confirmed green. Earlier run #690 failed on three compatibility/migration tests; subsequent fixes and regression coverage were committed. Later runs were cancelled by newer commits, with the latest candidate still being re-tested.
+- [ ] Agent `main` is unchanged. Do not describe PR #17's endpoints as available in Agent main until the PR and its V1 base chain are reviewed and merged.
+
+### Remaining acceptance gates
+
+- Browser storage and exports remain plaintext; encryption/key management is not implemented.
+- Original owner mascot banner/portrait bytes remain inventoried but not locally bundled; the page still depends on a remote banner URL.
+- Obscura is not yet dispatched through the Agent tool registry for live page automation.
+- Provider verification, live messaging adapters, `notx start`, physical Android/Termux and native non-Linux Obscura tests remain open.
+- Manual accessibility, security/threat-model and real-provider/device acceptance are still required.
