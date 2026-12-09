@@ -523,7 +523,7 @@ async function pollAgentRun(runId, conversation, pendingId){
     message.runStatus=run.status||"queued";
     message.toolSteps=Array.isArray(run.tool_steps)?run.tool_steps:[];
     const snapshot=JSON.stringify({status:message.runStatus,tools:message.toolSteps});
-    if(snapshot!==lastSnapshot){message.text="Objective "+message.runStatus.replaceAll("_"," ")+"…";lastSnapshot=snapshot;saveState();if(route==="chat")render();}
+    if(snapshot!==lastSnapshot){message.text="Objective "+message.runStatus.replaceAll("_"," ")+"…";lastSnapshot=snapshot;saveState();if(route==="chat"){render();const submit=$("#send-objective");if(submit){submit.disabled=true;submit.textContent="Working…"}}}
    }
    if(run.status==="awaiting_approval"){
     const approvalResponse=await fetch("/api/agent/v1/approvals?run_id="+encodeURIComponent(runId),{headers:{"Authorization":"Bearer "+agentToken},cache:"no-store"});
