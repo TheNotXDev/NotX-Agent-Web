@@ -4,7 +4,7 @@ This checklist is derived from the owner-provided NotX Web Project Pack. A check
 
 ## Branding and design
 
-- [ ] Exact owner-supplied mascot banner and portrait are bundled byte-for-byte in the Web repository and used locally. The current launch banner is still fetched from the separate Agent repository; local portrait/pose import is outstanding.
+- [ ] Exact owner-supplied mascot banner and portrait are bundled byte-for-byte in the Web repository and used locally. Their original WebP bytes and SHA-256 values are verified from the uploaded Project Pack and recorded in `docs/ASSET_PROVENANCE.md`; the current launch banner is still fetched from the separate Agent repository, so the local asset import is still outstanding.
 - [ ] No standalone X logo/emblem anywhere in the UI. X-shaped details embedded in the owner-supplied mascot artwork are allowed and remain untouched.
 - [x] No invented/approximate provider logos; provider names link to official sites while verified local logo assets are pending.
 - [x] Dark/charcoal base, controlled red accent and readable hierarchy are implemented in the current workspace.
@@ -55,6 +55,7 @@ This checklist is derived from the owner-provided NotX Web Project Pack. A check
 - [x] Obscura CDP status checks use a loopback endpoint and do not automatically start or expose the browser engine.
 - [ ] Independent security review, malicious-input/XSS assessment and secret-store threat-model review remain outstanding.
 - [x] Obscura v0.2.8 smoke tests run without installing or launching Chromium. The Playwright package is only a CDP client.
+- [x] The pinned Obscura installer verifies SHA-256, rejects unsafe archive paths/symlinks, refuses overwriting an existing install, and explicitly rejects Android/Termux due to no official v0.2.8 Android archive.
 - [ ] Physical Android/Termux validation and native Obscura runtime checks on Windows/macOS have not been completed.
 - [ ] Backup encryption, restore recovery, and storage corruption/recovery acceptance remain outstanding.
 
