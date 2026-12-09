@@ -262,3 +262,40 @@ The three-pass gate is therefore **not fully passed**. Only Review A is fully gr
 - [x] Exact owner-provided mascot banner and portrait bytes were inspected in the uploaded Project Pack. Both files carry RIFF/WEBP bytes despite their `.png` source names. Sizes and hashes are recorded in `docs/ASSET_PROVENANCE.md`.
 - [ ] The two mascot originals are not yet bundled as binary files in this repository, so the launch banner still depends on the separate Agent repository and offline asset completion remains pending.
 - [x] Exact-head Obscura installer/browser/bridge CI run #87 passed all five jobs on commit `3dc4eb056d27c599b5d8e15435dfd0b9c6eb2d51`.
+
+
+## 15. NotX Web asynchronous Agent integration — 2026-12-09
+
+This addendum supersedes earlier statements that no Agent/Web PR had been opened or that Agent run lifecycle support had not been started. Historical entries above are retained as a dated record of the earlier state.
+
+### Current branch and CI facts
+
+- Web implementation branch: `build/notx-web-foundation`; Draft PR #1 targets Web `main`.
+- Latest recorded Web acceptance run: GitHub Actions run [#208](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48253613895), exact head `f79c277b98a02f27a6c12dc541b9d969a0a5d03f`: **5/5 jobs passed** (static checks, Obscura browser smoke, and bridge/launcher matrix on Ubuntu, Windows and macOS).
+- The Web client now submits asynchronous objectives, polls the Agent run resource, displays persisted run/event and tool-step state, renders pending approval controls, supports cancellation, and exposes the global Emergency STOP action. The Python bridge allowlists the corresponding same-origin Agent routes.
+- Workspace import preserves the operator's already-accepted Terms consent; consent is not treated as portable project data.
+- Agent API implementation is in separate draft PR #17, branch `feature/web-local-api-v1`, based on `integration/v1-final-candidate`. The Agent `main` branch is unchanged and still has the old limited gateway contract.
+- Agent PR #17's CI is **not yet verified green on its latest head**. Several prior test attempts were cancelled by newer commits; one earlier completed run exposed schema migration, malformed-body compatibility and approval-event test issues, which were corrected in later commits. Do not mark the Agent API gate passed until the latest exact-head matrix completes successfully.
+
+### Agent API candidate scope
+
+- Durable project-scoped objective runs, state transitions, result persistence, ordered event history and tool-step event summaries.
+- Authenticated list/detail/event endpoints and bounded asynchronous objective queue.
+- Per-objective cooperative cancellation, including managed child-process termination and safe queued-run cancellation.
+- In-memory operator approval broker routed through the Agent's existing permission/approval checks. Approval details are not written into the durable event history; common credential formats are redacted from the UI details.
+- Global Emergency STOP status/activation through the Agent's persistent stop latch; resume remains an explicit local CLI action.
+- Gateway startup marks unfinished persisted work interrupted; it does not silently resume jobs after a restart.
+- Active conversations cannot be deleted while an objective run is still active; deletion is rejected instead of orphaning execution state.
+- Existing authenticated chat route remains backward-compatible.
+
+### Remaining blockers — do not mark production-ready
+
+- Agent PR #17 and its V1 base chain remain unmerged; current Agent `main` does not yet expose these run APIs.
+- Agent API latest exact-head Actions result is pending/in progress; matrix must pass before review/merge.
+- Obscura remains installed/status-diagnosed separately; Agent tool registration and actual Obscura page navigation/automation are not integrated.
+- Browser localStorage, text attachment content and exported workspace JSON remain plaintext; encrypted storage, key management and a reviewed threat model remain unimplemented.
+- The two exact owner-provided mascot WebP files are verified and hash-recorded but are not yet bundled in this repository. The current hero still uses a remote Agent-repository banner; offline asset completion remains open.
+- Official-source provider logo files are not verified/bundled; labels remain text-only.
+- Real provider verification/secrets management, live Telegram/Discord/WhatsApp adapters, cross-device/offline sync, and the unified `notx start` CLI flow are incomplete.
+- Physical Android/Termux validation, native Obscura checks outside CI, live-provider testing, accessibility/security review and packaging/install acceptance remain outstanding.
+- Web CI is automated evidence only; it does not replace device or operator acceptance.
