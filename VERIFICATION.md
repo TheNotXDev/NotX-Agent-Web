@@ -131,3 +131,15 @@ The Obscura release is pinned for reproducibility, not because this project has 
 ### Current branch boundary after run #40
 
 The Obscura browser acceptance and cross-platform Python bridge/launcher CI are green on the recorded exact head. This is not production completion: the Agent `main` gateway still exposes only health and authenticated chat-completions, so real objective runs, tool dispatch, browser MCP execution, approvals, cancellation and Emergency Stop acknowledgement remain blocked on the separate Agent API. Do not modify the Agent repository or fake those capabilities in the Web UI. Browser localStorage and JSON exports remain plaintext; durable encrypted storage, real provider/integration verification, official provider logo assets, local mascot portrait/pose asset import, physical Android/Termux testing and live provider tests remain outstanding.
+
+
+## Launch and terms acceptance — 2026-12-09
+
+- [x] First-run launch page has one prominent **Get Started** action; no Explore System action is present.
+- [x] The launch halo runs once for nine seconds; mascot artwork remains static and the halo is disabled for `prefers-reduced-motion`.
+- [x] Terms & privacy screen blocks setup until the user checks **I Accept**; the disclosures accurately describe plaintext localStorage/exports, hosted-provider data transfer, and unavailable Agent execution APIs.
+- [x] Terms acceptance is stored as non-secret local state; returning users with completed onboarding do not see the first-run gate again.
+- [x] Deleting the local workspace resets the launch gate as well as the browser workspace.
+- [x] Obscura browser smoke and all platform bridge/launcher checks passed 5/5 on exact code commit `0fa75a1d48fbde9321e7abb8160464be284c399c`, GitHub Actions run [#47](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48234381184).
+
+The later commits `26932ce`, `47e09c4` and `984572c` update only README, implementation-plan and design-system documentation for this flow; their CI runs are being checked separately.
