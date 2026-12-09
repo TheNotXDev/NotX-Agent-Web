@@ -250,7 +250,7 @@ try {
     const firstLiveObjectivePayload = structuredClone(mockAgentPayload);
     assert.match(firstLiveObjectivePayload.objective, /research-notes.md/);
     assert.match(firstLiveObjectivePayload.objective, /Key finding: the local Agent gateway accepts chat-completion requests/);
-    assert.equal(firstLiveObjectivePayload.project_id, "personal", "Objective must preserve the active project ID");
+    const expectedProjectId = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").activeProject);\n    assert.equal(firstLiveObjectivePayload.project_id, expectedProjectId, "Objective must preserve the active project ID");
     await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
     await page.locator('.sidebar nav [data-route="overview"]').click();
     await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
