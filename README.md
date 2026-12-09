@@ -17,16 +17,25 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
        notx gateway --host 127.0.0.1 --port 8765
 
    Keep the bearer token printed by the Agent private.
-3. In another terminal, from this repository, run:
+3. Install the pinned Obscura browser engine when browser automation is required:
+
+       python scripts/install_obscura.py
+
+   The installer selects the matching supported OS/CPU archive, verifies its SHA-256 and installs under `~/.notx/engines/obscura/0.2.8` (or the Windows home directory). It does not start the browser. Android/Termux is intentionally rejected because v0.2.8 publishes no Android archive.
+4. Start Obscura manually in another terminal using the absolute command printed by the installer, for example:
+
+       ~/.notx/engines/obscura/0.2.8/obscura serve --port 9222
+
+5. In another terminal, from this repository, run:
 
        python server.py
 
    Or use `sh start.sh` on Linux/macOS/Termux, or `start.bat` on Windows.
-4. Open `http://127.0.0.1:8787`, choose **Connect Agent**, and paste the bearer token.
+6. Open `http://127.0.0.1:8787`, choose **Connect Agent**, and paste the bearer token.
 
 The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, checks Host/Origin, serves only the app and approved assets, and forwards only health and chat-completion requests to `127.0.0.1` at the configured Agent port. It never writes the bearer token to disk or logs it.
 
-Change the Agent port with `python server.py --agent-port 8765` (default 8765). Change the Web port with `python server.py --port 8787` (default 8787). Public/LAN binding is intentionally rejected.
+Change the Agent port with `python server.py --agent-port 8765` (default 8765), the Web port with `python server.py --port 8787` (default 8787), and the Obscura status port with `python server.py --browser-port 9222` (default 9222). Set `NOTX_OBSCURA_PATH` to a non-default Obscura binary path. Public/LAN binding is intentionally rejected.
 
 ## Platform notes
 
