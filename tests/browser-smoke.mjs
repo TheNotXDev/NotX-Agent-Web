@@ -57,7 +57,6 @@ async function setInputFilesWithObscura(selector, name, contents) {
     const input = await uploadSession.send("DOM.querySelector", { nodeId: document.root.nodeId, selector });
     assert.ok(input.nodeId, "Obscura did not find file input " + selector);
     await uploadSession.send("DOM.setFileInputFiles", { files: [uploadFixture], nodeId: input.nodeId });
-    await page.locator(selector).evaluate(node => node.dispatchEvent(new Event("change", { bubbles: true })));
   } finally {
     await uploadSession.detach();
     fs.rmSync(uploadFixture, { force: true });
