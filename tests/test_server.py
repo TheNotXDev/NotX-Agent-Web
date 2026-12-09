@@ -36,7 +36,7 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
         if self.path=="/v1/conversations":
             self._send(201,{"data":{"id":"conv-1","title":"New conversation","messages":[]}})
         elif self.path=="/v1/objectives":
-            self._send(200,{"conversation_id":"conv-1","answer":"Objective complete","status":"completed"})
+            self._send(202,{"run":{"id":"11111111-1111-4111-8111-111111111111","conversation_id":"conv-1","status":"queued"}})
         elif self.path=="/v1/runs":
             self._send(202,{"run":{"id":"11111111-1111-4111-8111-111111111111","status":"queued"}})
         elif self.path=="/v1/emergency-stop":
@@ -155,10 +155,10 @@ class BridgeTests(unittest.TestCase):
         payload=json.dumps({"objective":"build feature","project_id":"demo","conversation_id":"conv-1"})
         status,body,_=self.request("POST","/api/agent/v1/objectives",payload,
             {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
-        self.assertEqual(status,200)
+        self.assertEqual(status,202)
         self.assertEqual(received["path"],"/v1/objectives")
         self.assertEqual(received["body"],{"objective":"build feature","project_id":"demo","conversation_id":"conv-1"})
-        self.assertEqual(json.loads(body)["status"],"completed")
+        self.assertEqual(json.loads(body)["run"]["status"],"queued")
 
     def test_conversation_create_and_delete_are_allowlisted(self):
         received.clear()
