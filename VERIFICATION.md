@@ -162,6 +162,6 @@ The latest green run verifies the Web repository's current CI scope; it does not
 - [x] Installer platform selection, Android rejection, archive SHA-256 verification, tar/zip traversal protection, verified mocked install, and no-overwrite behavior are covered by `tests/test_obscura_installer.py`.
 - [x] The workflow runs every `test_*.py` file, not only the original bridge test module.
 - [x] Obscura status can discover the pinned user-home install, `NOTX_OBSCURA_PATH`, or PATH; status remains read-only and never launches the binary.
-- [x] Exact-head run #77 passed 5/5 jobs, including Obscura browser smoke and Python bridge/installer tests on Ubuntu, Windows and macOS: [GitHub Actions run #77](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48236423970), commit `35030795003c10119fb94bf83ebaba0b6b179a9b`.
+- [x] Exact-head run #87 passed 5/5 jobs, including Obscura browser smoke and Python bridge/installer tests on Ubuntu, Windows and macOS: [GitHub Actions run #87](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48236987417), commit `3dc4eb056d27c599b5d8e15435dfd0b9c6eb2d51`.
 - [ ] Project Pack original mascot files were verified by size, WebP signature and SHA-256, but were not yet imported as binary files in the Web repository. The hero banner still uses a remote Agent-repository URL.
 - [ ] Physical Android/Termux testing remains pending; the official Obscura v0.2.8 release provides no Android/Termux binary.
