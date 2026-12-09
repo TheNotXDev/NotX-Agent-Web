@@ -183,7 +183,7 @@ async function updateBrowserStatus(){
   }
   if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
   if(data.ready){
-   statusNode.textContent="READY · OBUCURA "+esc(data.version||"0.2.8").toUpperCase();
+   statusNode.textContent="READY · OBSCURA "+esc(data.version||"0.2.8").toUpperCase();
    detail.textContent="Agent verified the pinned engine and browser tools are enabled by the current "+(data.access_mode==="full"?"Full": "Custom web") +" access profile. Navigation and snapshots are read-oriented; click, fill, type and keyboard actions still require high-risk operator approval. The Agent starts and closes a separate stdio MCP session for each objective.";
   }else if(!data.binary_verified){
    statusNode.textContent="OBSCURA INSTALL REQUIRED";
