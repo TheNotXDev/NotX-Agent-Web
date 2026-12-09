@@ -1,0 +1,86 @@
+name: Checks
+
+on:
+  push:
+    branches: ["main", "build/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check HTML and JavaScript source
+        run: node tests/static-check.mjs
+
+  bridge-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test localhost bridge and request validation
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Check Unix launcher
+        if: runner.os != 'Windows'
+        run: |
+          sh -n start.sh
+          sh start.sh --help
+      - name: Check Windows launcher
+        if: runner.os == 'Windows'
+        run: cmd /c start.bat --help
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright CDP client
+        run: npm install --no-save playwright-core
+      - name: Download and verify Obscura v0.2.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/obscura"
+          archive="$RUNNER_TEMP/obscura-v0.2.8.tar.gz"
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.8/obscura-x86_64-linux.tar.gz \
+            --output "$archive"
+          echo "f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP/obscura"
+          chmod +x "$RUNNER_TEMP/obscura/obscura" "$RUNNER_TEMP/obscura/obscura-worker"
+          "$RUNNER_TEMP/obscura/obscura" --version
+      - name: Start Obscura CDP server
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/obscura"
+          # CI-only local fixture access for DOM.setFileInputFiles; never use this flag in a normal user session.
+          ./obscura serve --port 9222 --allow-private-network --allow-file-access > "$RUNNER_TEMP/obscura.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/obscura.pid"
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:9222/json/version > "$RUNNER_TEMP/obscura-version.json"; then
+              cat "$RUNNER_TEMP/obscura-version.json"
+              grep -q 'webSocketDebuggerUrl' "$RUNNER_TEMP/obscura-version.json"
+              grep -q '127.0.0.1:9222' "$RUNNER_TEMP/obscura-version.json"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/obscura.log"
+          exit 1
+      - name: Run four browser smoke passes against Obscura
+        env:
+          NOTX_OBSCURA_CDP_URL: http://127.0.0.1:9222
+        run: node tests/browser-smoke.mjs
