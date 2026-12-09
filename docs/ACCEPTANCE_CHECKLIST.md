@@ -1,6 +1,6 @@
 # NotX Web — acceptance status
 
-This checklist is derived from the owner-provided NotX Web Project Pack. A checked item means the current working branch has implementation or automated evidence for the stated scope; it does not imply full production acceptance. The exact-head CI result recorded here is run #60, commit `e2eba339d323888c70cb3b6c3039408b8b8d6a66` (5/5 jobs passing).
+This checklist is derived from the owner-provided NotX Web Project Pack. A checked item means the current working branch has implementation or automated evidence for the stated scope; it does not imply full production acceptance. The latest recorded exact-head CI result is run #77, commit `35030795003c10119fb94bf83ebaba0b6b179a9b` (5/5 jobs passing). It covers static checks, Obscura browser smoke and Python bridge/installer tests on Ubuntu, Windows and macOS.
 
 ## Branding and design
 
