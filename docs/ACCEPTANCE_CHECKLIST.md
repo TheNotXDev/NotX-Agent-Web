@@ -52,6 +52,7 @@ This checklist is derived from the owner-provided NotX Web Project Pack. A check
 - [x] Remote provider data transfer is disclosed in the launch/privacy text.
 - [ ] Local browser workspace storage, text attachments and JSON exports are plaintext; no encryption-at-rest or E2E encryption claim is made.
 - [x] The Python Web bridge binds to loopback, restricts routes, validates origin/host boundaries, bounds request sizes/timeouts and keeps the Agent bearer token in page memory only.
+- [x] The local Web server sends a restrictive Content-Security-Policy and anti-framing/content-sniffing headers; external connections are not allowed by the page policy.
 - [x] Obscura CDP status checks use a loopback endpoint and do not automatically start or expose the browser engine.
 - [ ] Independent security review, malicious-input/XSS assessment and secret-store threat-model review remain outstanding.
 - [x] Obscura v0.2.8 smoke tests run without installing or launching Chromium. The Playwright package is only a CDP client.
