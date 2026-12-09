@@ -17,13 +17,24 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
+        received["path"]=self.path
+        received["authorization"]=self.headers.get("Authorization")
         if self.path=="/health": self._send(200,{"status":"ok","agent":"NotX"})
+        elif self.path.startswith("/v1/conversations"):
+            self._send(200,{"data":[]})
         else: self._send(404,{"error":"not_found"})
     def do_POST(self):
         received["path"]=self.path
         received["authorization"]=self.headers.get("Authorization")
         received["body"]=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
+        if self.path=="/v1/conversations":
+            self._send(201,{"data":{"id":"conv-1","title":"New conversation","messages":[]}})
+        else:
+            self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
+    def do_DELETE(self):
+        received["path"]=self.path
+        received["authorization"]=self.headers.get("Authorization")
+        self._send(200,{"deleted":True,"id":"conv-1"})
     def log_message(self,fmt,*args): pass
 
 class FakeObscuraHandler(BaseHTTPRequestHandler):
@@ -112,6 +123,31 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(received["authorization"],"Bearer bridge-test-token")
         self.assertEqual(len(received["body"]["messages"]),3)
         self.assertEqual(json.loads(body)["choices"][0]["message"]["content"],"Live local Agent test reply")
+    def test_conversation_list_requires_token_and_forwards_query(self):
+        received.clear()
+        status,body,_=self.request("GET","/api/agent/v1/conversations?project_id=demo&limit=5")
+        self.assertEqual(status,401)
+        self.assertNotIn("path",received)
+        status,body,_=self.request("GET","/api/agent/v1/conversations?project_id=demo&limit=5",
+            headers={"Authorization":"Bearer bridge-test-token"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/conversations?project_id=demo&limit=5")
+        self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+
+    def test_conversation_create_and_delete_are_allowlisted(self):
+        received.clear()
+        payload=json.dumps({"title":"Web chat","project_id":"demo"})
+        status,body,_=self.request("POST","/api/agent/v1/conversations",payload,
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,201)
+        self.assertEqual(received["path"],"/v1/conversations")
+        self.assertEqual(received["body"],{"title":"Web chat","project_id":"demo"})
+        status,body,_=self.request("DELETE","/api/agent/v1/conversations/conv-1",
+            headers={"Authorization":"Bearer bridge-test-token"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/conversations/conv-1")
+        self.assertEqual(json.loads(body)["deleted"],True)
+
     def test_unlisted_api_route_is_closed(self):
         status,body,_=self.request("POST","/api/arbitrary","{}")
         self.assertEqual(status,404);self.assertEqual(json.loads(body)["error"],"not_found")
