@@ -16,6 +16,7 @@ assert.ok(html.includes("provider-name-link"), "Provider official-site name link
 assert.ok(!html.includes("provider-logo-link") && !html.toLowerCase().includes("lobehub") && !html.includes("raw.githubusercontent.com/lobehub/"), "Unverified third-party provider logo feed found");
 assert.ok(html.includes("Obscura Browser") && html.includes("/api/browser/status") && html.includes("scripts/install_obscura.py"), "Obscura engine status/installer integration missing");
 assert.ok(html.includes("LOCAL CDP ENDPOINT RESPONDING") && html.includes("CDP version metadata does not authenticate which process owns that port"), "Obscura status must not claim unauthenticated CDP process identity");
+assert.ok(html.includes("function syncViewportClasses()") && html.includes('classList.toggle("mobile-layout"') && html.includes("html.mobile-layout .mobile-menu{display:grid}"), "Runtime viewport fallback for mobile navigation is missing");
 assert.ok(!html.includes("OBSCURA CDP RESPONDING"), "Obscura status must not overstate process identity");
 assert.ok(!html.includes('alt="Original NotX mascot artwork"') && !html.includes('alt="Original NotX mascot assistant avatar"'), "Remote mascot imagery must not be misrepresented as the exact owner-supplied originals");
 assert.ok(!/localStorage\.setItem\([^,]*(api.?key|bot.?token|secret)/i.test(html), "Possible secret persistence found");
