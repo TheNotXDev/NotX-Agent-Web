@@ -115,3 +115,19 @@ The branch is still a functional local frontend prototype with live model-chat b
 - [ ] Agent browser-tool/MCP dispatch, objective-level use, permission enforcement and run-status integration. The Agent main API does not expose these endpoints, so the UI currently provides status diagnostics only.
 
 The Obscura release is pinned for reproducibility, not because this project has independently certified all web-platform compatibility. Keep the browser-engine CI failing if Obscura cannot satisfy the existing smoke behaviours; fix or explicitly scope test incompatibilities rather than swapping in Chromium.
+
+
+## Obscura browser acceptance — 2026-12-09
+
+- [x] Browser smoke runner uses Obscura v0.2.8 over CDP; no Chromium binary is installed or launched.
+- [x] Provider navigation assertion now waits for the provider view to render before checking the official-site link.
+- [x] Conversation deletion confirmation is made deterministic in the Obscura browser test, then the resulting empty state is asserted.
+- [x] Workspace export is verified by capturing and parsing the actual generated JSON Blob; the test does not depend on a browser download event that Obscura does not expose in this setup.
+- [x] All four browser smoke passes passed against Obscura on exact commit `a92e0b549f80c60e304ab4a01cd313452d8ee4b4`.
+- [x] GitHub Actions run [#40](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48233917225) passed **5/5 jobs**: static checks, Obscura browser smoke, and bridge/launcher checks on Ubuntu, Windows and macOS.
+- [x] README and `docs/OBSCURA.md` now distinguish the owner-selected source project `typerobot/obscura` from the binary release endpoint referenced by that project's README.
+- [x] Corrected the implementation-plan asset inventory: the 12 embedded mascot pose candidates are in the uploaded redesigned HTML, not a separately supplied pose-pack directory/manifest.
+
+### Current branch boundary after run #40
+
+The Obscura browser acceptance and cross-platform Python bridge/launcher CI are green on the recorded exact head. This is not production completion: the Agent `main` gateway still exposes only health and authenticated chat-completions, so real objective runs, tool dispatch, browser MCP execution, approvals, cancellation and Emergency Stop acknowledgement remain blocked on the separate Agent API. Do not modify the Agent repository or fake those capabilities in the Web UI. Browser localStorage and JSON exports remain plaintext; durable encrypted storage, real provider/integration verification, official provider logo assets, local mascot portrait/pose asset import, physical Android/Termux testing and live provider tests remain outstanding.
