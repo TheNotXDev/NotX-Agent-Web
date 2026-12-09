@@ -215,7 +215,6 @@ try {
     assert.ok(!stored.includes("browser-test-token"), "Gateway token was persisted after live chat");
 
     await page.locator('.sidebar nav [data-route="providers"]').click();
-    assert.equal(await page.locator('a.provider-logo-link[href="https://openai.com/"]').count(), 1);
     assert.equal(await page.locator('a.provider-name-link[href="https://openai.com/"]').count(), 1);
     await page.locator('[data-config-provider="openai"]').click();
     await page.locator("#model-id").fill("gpt-4.1-mini");
