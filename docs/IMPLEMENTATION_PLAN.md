@@ -251,3 +251,14 @@ Historical CI note clarification: the earlier statement that the exact-head macO
 - Real keyboard/screen-reader review and independent manual mobile-device review remain outstanding; passing Playwright viewport checks is not a substitute.
 
 The three-pass gate is therefore **not fully passed**. Only Review A is fully green; Reviews B and C remain conditional until their stated blockers are resolved. Do not open a release or mark production complete on the strength of CI alone.
+
+
+## 14. Pinned Obscura installer and source mascot inventory — 2026-12-09
+
+- [x] Added `scripts/install_obscura.py`: OS/CPU selection for published v0.2.8 archives, SHA-256 verification, download/extraction caps, archive traversal/symlink/special-file rejection, non-overwrite install, manifest recording and explicit manual start command.
+- [x] The installer deliberately rejects Android/Termux. The selected Obscura v0.2.8 release does not publish an Android archive, and Linux ARM64 is not assumed compatible with Android/Bionic.
+- [x] Added unit tests for supported and unsupported platforms, digest mismatch, tar/zip path traversal, mocked verified install, and existing-install overwrite refusal. Workflow now executes all `test_*.py` files.
+- [x] Obscura status discovery now checks the pinned home-directory install, `NOTX_OBSCURA_PATH`, or PATH and displays a correctly quoted start command; it never launches the process.
+- [x] Exact owner-provided mascot banner and portrait bytes were inspected in the uploaded Project Pack. Both files carry RIFF/WEBP bytes despite their `.png` source names. Sizes and hashes are recorded in `docs/ASSET_PROVENANCE.md`.
+- [ ] The two mascot originals are not yet bundled as binary files in this repository, so the launch banner still depends on the separate Agent repository and offline asset completion remains pending.
+- [x] Exact-head Obscura installer/browser/bridge CI run #72 passed all five jobs on commit `c71b1bfbb9d37c1ee9f0ab6f270b76b37e8ed511`.
