@@ -45,6 +45,13 @@ The current Agent gateway supports system, user and assistant roles. NotX Web se
 The Web UI accepts plain-text files up to 32 KB and inserts their text into the user message content. This keeps the current chat-completion API contract unchanged. PDF, image and binary attachments are not supported by the current gateway. Text attachment content is stored in the browser conversation record in localStorage; the prototype does not encrypt that data.
 
 ## V1 integration-candidate conversation API (PR #17 — not merged)
+The same draft Agent branch also adds `POST /v1/objectives`, which runs through
+the permission-enforced objective runtime and persists user/assistant turns in the
+Agent's SQLite conversation store. NotX Web now calls this route first and stores
+the returned Agent conversation ID. If an older Agent gateway returns 404, the
+Web client falls back to the legacy `/v1/chat/completions` route; that fallback
+does not provide objective-tool execution or Agent-side durable history.
+
 
 A separate draft Agent PR adds the following authenticated routes on the
 `feature/web-local-api-v1` branch, based on the existing V1 integration candidate:
@@ -56,8 +63,7 @@ A separate draft Agent PR adds the following authenticated routes on the
 
 The Web localhost bridge now has an allowlisted proxy for those routes. They are
 not usable against Agent `main` until PR #17 and its base V1 integration work are
-reviewed and merged. The current Web interface still uses browser-local storage;
-it has not yet switched its chat lifecycle to this Agent API.
+reviewed and merged. The Web client now prefers the persistent objective endpoint and Agent conversation deletion when the Agent ID is known. Local browser storage remains the workspace cache and legacy-chat fallback; the Agent-side API is unavailable until the draft Agent PR is merged.
 
 ## Not exposed by the current Agent API
 
