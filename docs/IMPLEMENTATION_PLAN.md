@@ -38,7 +38,7 @@ NotX is an objective-driven agent interface, not a generic chatbot. The interfac
 ## 4. Screens and feature scope
 
 ### A. Entry and onboarding
-- Branded entry / welcome state with one clear primary action.
+- Branded launch entry with one clear Get Started action, a one-time nine-second halo reveal, an explicit Terms & privacy gate, and an I Accept control that unlocks Continue. Keep mascot artwork static and respect reduced-motion preferences.
 - First-run setup with provider/model selection, permissions, personality, review, completion, back/forward navigation, and persisted non-secret progress.
 - No theme selection step.
 - Clear local-first and offline/backend status disclosure.
