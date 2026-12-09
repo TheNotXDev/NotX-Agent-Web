@@ -413,6 +413,10 @@ try {
 
   await pass("mobile navigation, theme removal and safe settings", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
+    // Obscura applies responsive media queries on navigation; reload after the viewport change.
+    await page.reload();
+    assert.equal(await page.evaluate(() => window.innerWidth), 390, "Obscura did not apply the requested mobile viewport");
+    await page.locator("#mobile-menu").waitFor({ state: "visible" });
     await page.locator("#mobile-menu").click();
     assert.ok(await page.locator("#sidebar").evaluate(el => el.classList.contains("open")));
     assert.equal(await page.locator("#mobile-menu").getAttribute("aria-expanded"), "true");
