@@ -468,12 +468,6 @@ try {
     assert.equal(await page.evaluate(() => window.innerWidth), 390, "Obscura did not apply the requested mobile viewport");
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("mobile-layout")), true,
       "The runtime viewport fallback did not enable mobile layout");
-    const mobileMenuDebug = await page.locator("#mobile-menu").evaluate(el => {
-      const chain=[]; let node=el;
-      while(node && chain.length<5){const style=getComputedStyle(node);const rect=node.getBoundingClientRect();chain.push({tag:node.tagName,id:node.id,display:style.display,visibility:style.visibility,opacity:style.opacity,hidden:node.hidden,width:rect.width,height:rect.height,style:node.getAttribute("style")});node=node.parentElement;}
-      return {innerWidth:window.innerWidth,layout:document.documentElement.className,chain};
-    });
-    console.log("MOBILE_MENU_DEBUG "+JSON.stringify(mobileMenuDebug));
     await page.locator("#mobile-menu").waitFor({ state: "visible" });
     await page.locator("#mobile-menu").click();
     assert.ok(await page.locator("#sidebar").evaluate(el => el.classList.contains("open")));
