@@ -218,6 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             path in {
                 "/api/agent/v1/conversations", "/api/agent/v1/runs",
                 "/api/agent/v1/approvals", "/api/agent/v1/emergency-stop",
+                "/api/agent/v1/browser/status",
             }
             or (path.startswith("/api/agent/v1/conversations/")
                 and "/" not in path.removeprefix("/api/agent/v1/conversations/").strip("/"))
