@@ -34,6 +34,19 @@ The official installation guide states that Linux builds target Ubuntu 22.04 and
 
 ## Install and run
 
+### Automated pinned installer
+
+From the NotX Web repository root, run:
+
+```sh
+python scripts/install_obscura.py
+```
+
+The installer supports the pinned v0.2.8 archives for Linux x86_64/ARM64, macOS Intel/Apple Silicon and Windows x86_64. It verifies SHA-256 before extraction, rejects unsafe archive paths and links, and installs into `~/.notx/engines/obscura/0.2.8` (Windows uses the user home directory). It prints the explicit command needed to start the engine. It never launches Obscura automatically and refuses to overwrite an existing version directory. Android/Termux is intentionally rejected because there is no official v0.2.8 archive for it.
+
+The Web bridge detects this pinned install directory, the `NOTX_OBSCURA_PATH` environment variable, or an executable on `PATH`; it displays the exact local start command but does not start or stop the browser.
+
+
 ### Linux x86_64
 
 ```sh
