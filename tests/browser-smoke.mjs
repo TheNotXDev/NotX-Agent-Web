@@ -10,11 +10,47 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = path.join(root, "index.html");
 let mockAgentAuthorization = null;
 let mockAgentPayload = null;
+const mockRunId = "11111111-1111-4111-8111-111111111111";
+const mockConversationId = "browser-agent-conversation";
 const server = http.createServer((req, res) => {
-  const safe = new URL(req.url, "http://127.0.0.1").pathname;
+  const requestUrl = new URL(req.url, "http://127.0.0.1");
+  const safe = requestUrl.pathname;
   if (safe === "/api/agent/health" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "ok", agent: "NotX" }));
+    return;
+  }
+  if (safe === "/api/agent/v1/runs" && req.method === "POST") {
+    let raw = "";
+    req.setEncoding("utf8");
+    req.on("data", chunk => { raw += chunk; });
+    req.on("end", () => {
+      mockAgentAuthorization = req.headers.authorization || null;
+      mockAgentPayload = JSON.parse(raw);
+      const ok = mockAgentAuthorization === "Bearer browser-test-token";
+      res.writeHead(ok ? 202 : 401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(ok ? { run: { id: mockRunId, conversation_id: mockConversationId, project_id: mockAgentPayload.project_id, status: "queued" } } : { error: "unauthorized" }));
+    });
+    return;
+  }
+  if (safe === "/api/agent/v1/runs/" + mockRunId && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ run: { id: mockRunId, conversation_id: mockConversationId, status: "completed", objective: mockAgentPayload?.objective || "", result: "Live local Agent response", tool_steps: [], events: [] } }));
+    return;
+  }
+  if (safe === "/api/agent/v1/runs" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ runs: mockAgentPayload ? [{ id: mockRunId, objective: mockAgentPayload.objective, status: "completed", created_at: new Date().toISOString() }] : [] }));
+    return;
+  }
+  if (safe === "/api/agent/v1/approvals" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ approvals: [] }));
+    return;
+  }
+  if (safe === "/api/agent/v1/emergency-stop" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ stopped: false }));
     return;
   }
   if (safe === "/api/agent/v1/chat/completions" && req.method === "POST") {
@@ -212,7 +248,7 @@ try {
     await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
     assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
     const firstLiveChatPayload = structuredClone(mockAgentPayload);
-    assert.match(firstLiveChatPayload.messages.at(-1).content, /research-notes.md/);
+    assert.match(firstLiveChatPayload.objective, /research-notes.md/);
     assert.match(firstLiveChatPayload.messages.at(-1).content, /Key finding: the local Agent gateway accepts chat-completion requests/);
     await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
     await page.locator('.sidebar nav [data-route="overview"]').click();
@@ -221,11 +257,11 @@ try {
     await page.getByText("Run lifecycle API", { exact: true }).waitFor();
     await page.getByText("Not exposed", { exact: true }).first().waitFor();
     await page.locator('.sidebar nav [data-route="chat"]').click();
-    assert.match(mockAgentPayload.messages.at(-1).content, /Continue with the live local Agent/);
+    assert.match(mockAgentPayload.objective, /Continue with the live local Agent/);
     for (let i = 0; i < 21; i++) {
       const marker = "History turn " + i;
       const responsePromise = page.waitForResponse(response =>
-        response.url().endsWith("/api/agent/v1/chat/completions")
+        response.url().endsWith("/api/agent/v1/runs")
       );
       await page.locator("#objective-input").fill(marker);
       await page.locator("#send-objective").click();
