@@ -2,6 +2,7 @@
 """Serve NotX Web locally and bridge its UI to the NotX Agent localhost gateway."""
 from __future__ import annotations
 import argparse
+import base64
 import http.client
 import json
 import mimetypes
@@ -181,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             content_type += "; charset=utf-8"
         csp = None
         if content_type.startswith("text/html"):
-            nonce = secrets.token_urlsafe(18)
+            nonce = base64.b64encode(secrets.token_bytes(18)).decode('ascii')
             marker = b"<script>"
             if data.count(marker) != 1:
                 self._send_json(500, {"error": "html_script_nonce_injection_failed"})
