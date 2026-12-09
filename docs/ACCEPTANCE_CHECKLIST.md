@@ -1,0 +1,63 @@
+# NotX Web — acceptance status
+
+This checklist is derived from the owner-provided NotX Web Project Pack. A checked item means the current working branch has implementation or automated evidence for the stated scope; it does not imply full production acceptance. The exact-head CI result recorded here is run #60, commit `e2eba339d323888c70cb3b6c3039408b8b8d6a66` (5/5 jobs passing).
+
+## Branding and design
+
+- [ ] Exact owner-supplied mascot banner and portrait are bundled byte-for-byte in the Web repository and used locally. The current launch banner is still fetched from the separate Agent repository; local portrait/pose import is outstanding.
+- [ ] No standalone X logo/emblem anywhere in the UI. X-shaped details embedded in the owner-supplied mascot artwork are allowed and remain untouched.
+- [x] No invented/approximate provider logos; provider names link to official sites while verified local logo assets are pending.
+- [x] Dark/charcoal base, controlled red accent and readable hierarchy are implemented in the current workspace.
+- [x] No mascot frame animation or generated mascot poses are used in this implementation slice.
+- [x] Responsive desktop/tablet/mobile viewport smoke checks run in the Obscura browser suite.
+- [ ] Keyboard-only, screen-reader, contrast and reduced-motion behavior have not received a separate manual accessibility audit.
+
+## Navigation and workspace
+
+- [x] Overview, Chat, Projects, Knowledge, Runs, Providers, Integrations and Settings routes resolve in the current Web shell.
+- [x] Core empty/populated/offline/runtime-unavailable states are represented without claiming unavailable Agent features are live.
+- [x] Objective chat input validates empty and oversized content and reports bridge/API errors.
+- [x] Current project scope is represented in the local workspace and project-scoped conversation browser checks.
+- [ ] A true runtime-generated objective plan and objective/run identifier cannot be displayed because the current Agent API does not provide an objective endpoint.
+
+## Agent execution
+
+- [ ] Plan comes from the runtime, not fabricated UI text. The current Agent gateway exposes model chat only.
+- [ ] Approval prompts include action, target and permission scope. No approval endpoint is exposed by the current Agent gateway.
+- [ ] Run progress and tool events are backend-driven. No run event/history endpoint is exposed.
+- [ ] Emergency Stop reaches runtime and acknowledgement is shown. No Web command/acknowledgement endpoint is exposed.
+- [ ] Completed, failed and cancelled run states cannot be verified because no objective/run lifecycle contract is exposed.
+
+## Conversations and files
+
+- [x] Current chat continuation forwards conversation history through the authenticated local Agent chat-completions bridge.
+- [x] Local conversation search and project-scope isolation checks are automated for the current browser workspace.
+- [ ] Attachments are currently plain-text only (32 KB limit) and stored in browser workspace state; safe backend file references and binary/PDF/image support are not implemented.
+- [x] Workspace JSON export/import is covered by browser tests, including invalid schema/version and duplicate-ID rejection.
+- [ ] Exported JSON is plaintext. It is not encrypted and should not be treated as a secure backup/vault.
+- [ ] Deletion removes the selected local conversation record, but backend attachments, indexes, cached summaries and derived memory do not exist as an integrated Agent deletion contract in the current API. Full deletion acceptance remains pending.
+
+## Provider and integration settings
+
+- [x] The displayed provider catalogue uses provider names and official-site links; unverified third-party logo feeds were removed.
+- [x] Model ID and optional base URL are validated before saving non-secret model preferences.
+- [x] Provider API-key and Telegram/Discord bot-token fields were removed from Web forms; secrets are not collected or stored by the Web UI.
+- [ ] Real provider connection verification and local-model readiness checks require Agent provider configuration/verification endpoints.
+- [ ] Telegram/Discord state is non-secret local draft metadata only; no live adapter connection is exposed by the current Agent API.
+- [x] WhatsApp remains labelled planned/unavailable and is not shown as connected.
+
+## Security, privacy and reliability
+
+- [ ] Local-only mode has not been verified to block all remote provider requests. Remote inference requires sending the prompt/context needed by the selected provider.
+- [x] Remote provider data transfer is disclosed in the launch/privacy text.
+- [ ] Local browser workspace storage, text attachments and JSON exports are plaintext; no encryption-at-rest or E2E encryption claim is made.
+- [x] The Python Web bridge binds to loopback, restricts routes, validates origin/host boundaries, bounds request sizes/timeouts and keeps the Agent bearer token in page memory only.
+- [x] Obscura CDP status checks use a loopback endpoint and do not automatically start or expose the browser engine.
+- [ ] Independent security review, malicious-input/XSS assessment and secret-store threat-model review remain outstanding.
+- [x] Obscura v0.2.8 smoke tests run without installing or launching Chromium. The Playwright package is only a CDP client.
+- [ ] Physical Android/Termux validation and native Obscura runtime checks on Windows/macOS have not been completed.
+- [ ] Backup encryption, restore recovery, and storage corruption/recovery acceptance remain outstanding.
+
+## Production gate
+
+The working branch currently passes its static, Obscura browser-smoke and cross-platform Python bridge CI matrix. It is not production-complete. Production acceptance remains blocked by Agent objective/tool/run/approval/stop APIs, durable encrypted local storage and key management, exact local owner mascot asset import, live provider verification, real messaging adapters, manual accessibility/security reviews, and physical Android/Termux validation. Do not mark this checklist complete based only on CI.
