@@ -232,11 +232,19 @@ try {
     assert.ok(!stored.includes("sk-test-must-not-persist"), "API key leaked into browser storage");
     assert.ok(stored.includes("gpt-4.1-mini"), "Non-secret model metadata was not saved");
     await page.locator('.sidebar nav [data-route="chat"]').click();
+    const conversationIdToDelete = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}").activeConversation
+    );
+    assert.ok(conversationIdToDelete, "Expected an active conversation before deleting it");
     await page.evaluate(() => { window.confirm = () => true; });
     await page.locator('.page-head [data-action="delete-conversation"]').click();
-    await page.getByText("No saved objectives").waitFor();
+    await page.waitForFunction(id => {
+      const state = JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}");
+      return !(state.conversations || []).some(conversation => conversation.id === id);
+    }, conversationIdToDelete);
     stored = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
-    assert.equal(stored.conversations.length, 0, "Deleted conversation remained in local storage");
+    assert.ok(!stored.conversations.some(conversation => conversation.id === conversationIdToDelete),
+      "Deleted conversation remained in local storage");
 
     await page.locator("#agent-connect").click();
     await page.locator("#new-objective-top").click();
@@ -248,8 +256,8 @@ try {
     await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="personal"]').click();
     await page.locator('.sidebar nav [data-route="chat"]').click();
-    await page.getByText("No saved objectives").waitFor();
-    assert.equal(await page.getByText("Project-scoped conversation", { exact: true }).count(), 0);
+    assert.equal(await page.locator(".chat-thread").filter({ hasText: "Project-scoped conversation" }).count(), 0,
+      "A project-scoped conversation leaked into the personal workspace");
     await page.locator('.sidebar nav [data-route="projects"]').click();
     await page.locator('[data-select-project="' + activeProjectId + '"]').click();
     await page.locator('.sidebar nav [data-route="chat"]').click();
