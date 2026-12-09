@@ -76,10 +76,10 @@ The local prototype stores projects, conversations, notes, model metadata and te
     sh start.sh --help
     npm install --no-save playwright-core
     # Install the pinned Obscura v0.2.8 binary for your OS/CPU and run:
-    obscura serve --port 9222 --allow-private-network
+    obscura serve --port 9222
     node tests/browser-smoke.mjs
 
-GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifies its SHA-256 digest, starts its loopback CDP server, and runs browser smoke tests through the Playwright CDP client. No Chromium binary is installed or launched. Bridge/launcher tests run on Ubuntu, Windows and macOS. The user-facing NotX Web page remains compatible with ordinary browsers; Obscura is a separate agent-side headless engine.
+GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifies its SHA-256 digest, starts its loopback CDP server, and runs browser smoke tests through the Playwright CDP client. No Chromium binary is installed or launched. Bridge/launcher tests run on Ubuntu, Windows and macOS. The user-facing NotX Web page remains compatible with ordinary browsers; Obscura is a separate agent-side headless engine. The private-network exception is used only in CI to reach its local mock page, not in the standard startup command.
 
 ## Asset and licensing notes
 

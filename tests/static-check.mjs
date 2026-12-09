@@ -13,7 +13,7 @@ assert.ok(!/XMLHttpRequest|axios\./i.test(html), "Unexpected alternate network c
 assert.ok(html.includes("notx-readme-banner.webp"), "Original mascot brand asset missing");
 assert.ok(html.includes("Agent Offline") && html.includes("DEMO NOTICE"), "Offline/demo disclosure missing");
 assert.ok(html.includes("provider-name-link"), "Provider official-site name links missing");
-assert.ok(!/provider-logo-link|lobehub|raw\\.githubusercontent\\.com\\/lobehub/i.test(html), "Unverified third-party provider logo feed found");
+assert.ok(!html.includes("provider-logo-link") && !html.toLowerCase().includes("lobehub") && !html.includes("raw.githubusercontent.com/lobehub/"), "Unverified third-party provider logo feed found");
 assert.ok(html.includes("Obscura Browser") && html.includes("/api/browser/status"), "Obscura engine status integration missing");
 assert.ok(!/localStorage\.setItem\([^,]*(api.?key|bot.?token|secret)/i.test(html), "Possible secret persistence found");
 

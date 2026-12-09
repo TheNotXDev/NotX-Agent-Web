@@ -76,9 +76,14 @@ class Handler(BaseHTTPRequestHandler):
                 if response.status == 200 and len(raw) <= BROWSER_STATUS_MAX_BYTES:
                     payload = json.loads(raw.decode("utf-8"))
                     browser = payload.get("Browser") if isinstance(payload, dict) else None
+                    websocket = payload.get("webSocketDebuggerUrl") if isinstance(payload, dict) else None
                     if isinstance(browser, str):
                         reported_browser = browser[:120]
-                        if browser.lower().startswith("obscura/"):
+                        # Obscura intentionally identifies as a Chrome-compatible CDP target.
+                        # Require both the local Obscura executable and a loopback CDP socket.
+                        if (executable is not None and browser.lower().startswith("chrome/")
+                                and isinstance(websocket, str)
+                                and websocket.startswith(f"ws://127.0.0.1:{self.server.browser_port}/")):
                             running = True
                             version = browser.split("/", 1)[1][:40]
             finally:

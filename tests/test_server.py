@@ -25,7 +25,7 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
 
 class FakeObscuraHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body=json.dumps({"Browser":"Obscura/0.2.8","Protocol-Version":"1.3"}).encode()
+        body=json.dumps({"Browser":"Chrome/145.0.0.0","Protocol-Version":"1.3","webSocketDebuggerUrl":"ws://127.0.0.1:9222/devtools/browser"}).encode()
         self.send_response(200); self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def log_message(self,fmt,*args): pass
@@ -63,7 +63,8 @@ class BridgeTests(unittest.TestCase):
         data=json.loads(body)
         self.assertEqual(data["engine"],"Obscura")
         self.assertTrue(data["running"])
-        self.assertEqual(data["version"],"0.2.8")
+        self.assertEqual(data["version"],"145.0.0.0")
+        self.assertEqual(data["reported_browser"],"Chrome/145.0.0.0")
         self.assertEqual(data["endpoint"],f"http://127.0.0.1:{self.browser.server_port}")
         self.assertIn("obscura serve --port",data["start_command"])
 
