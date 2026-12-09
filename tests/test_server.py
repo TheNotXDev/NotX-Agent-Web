@@ -56,6 +56,23 @@ class BridgeTests(unittest.TestCase):
     def test_static_index_is_served(self):
         status,body,ctype=self.request("GET","/")
         self.assertEqual(status,200);self.assertIn(b"NotX Web",body);self.assertIn("text/html",ctype)
+    def test_security_headers_restrict_active_content(self):
+        conn=http.client.HTTPConnection("127.0.0.1",self.web_port,timeout=4)
+        conn.request("GET","/")
+        response=conn.getresponse()
+        self.assertEqual(response.status,200)
+        csp=response.getheader("Content-Security-Policy","")
+        self.assertIn("default-src 'self'",csp)
+        self.assertIn("connect-src 'self'",csp)
+        self.assertIn("img-src 'self' https://raw.githubusercontent.com",csp)
+        self.assertIn("object-src 'none'",csp)
+        self.assertIn("frame-ancestors 'none'",csp)
+        self.assertNotIn("unsafe-eval",csp)
+        self.assertEqual(response.getheader("X-Content-Type-Options"),"nosniff")
+        self.assertEqual(response.getheader("X-Frame-Options"),"DENY")
+        response.read()
+        conn.close()
+
     def test_api_health_is_proxied_to_loopback_agent(self):
         status,body,_=self.request("GET","/api/agent/health")
         self.assertEqual(status,200);self.assertEqual(json.loads(body)["agent"],"NotX")
