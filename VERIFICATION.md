@@ -193,3 +193,16 @@ The latest green run verifies the Web repository's current CI scope; it does not
 - Obscura is not yet dispatched through the Agent tool registry for live page automation.
 - Provider verification, live messaging adapters, `notx start`, physical Android/Termux and native non-Linux Obscura tests remain open.
 - Manual accessibility, security/threat-model and real-provider/device acceptance are still required.
+
+
+## Agent-managed Obscura readiness integration — 2026-12-09
+
+- [x] Agent candidate adds a read-only authenticated `GET /v1/browser/status` that distinguishes a verified Obscura v0.2.8 executable from the current profile's permission to use browser tools.
+- [x] Web local bridge allows the exact Agent readiness route and forwards the bearer token only from page memory.
+- [x] Integrations no longer treats a loopback CDP response as proof that objective browser automation is ready. It queries the connected Agent and distinguishes missing engine, disabled browser capability, older Agent API and disconnected states.
+- [x] Obscura browser smoke mock now returns Agent readiness via the authenticated route and checks that the UI receives it.
+- [x] Agent run [#729](https://github.com/TheNotXDev/NotX-Agent/actions/runs/48257030705) passed 10/10 on exact commit `1eb3b1ea438f39ce687206d8b6307800ed25853e`, including Obscura v0.2.8 live stdio MCP smoke and Ubuntu/Windows/macOS tests.
+- [ ] Agent exact-head run #732 is queued for the later readiness endpoint, authenticated gateway test and API documentation commits.
+- [ ] Web exact-head run #239 is still running for the latest readiness client and browser smoke test. All five jobs must pass before this latest Web head is CI-verified.
+
+The Web and Agent PRs remain draft. Neither repository's `main` branch has been changed or merged. LocalStorage/workspace exports are still plaintext; exact owner mascot assets are not yet bundled locally; messaging integrations, live providers, unified `notx start`, physical Android/Termux tests and independent security/accessibility acceptance remain open.
