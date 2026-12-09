@@ -6,6 +6,7 @@ import base64
 import http.client
 import json
 import mimetypes
+import re
 import os
 import shlex
 import shutil
