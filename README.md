@@ -49,7 +49,7 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 - Chat supports plain-text, Markdown, JSON, CSV, YAML, log and source-text attachments up to 32 KB. File text is included in the submitted user message. Images and PDFs are not accepted because the Agent gateway has no file-attachment endpoint.
 - Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
 - Provider names link to official websites; provider logo images are omitted until exact official-source provenance is verified. Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
-- Obscura is the selected headless browser engine for agent automation. The Integrations screen reads its loopback CDP status; it does not start the process or claim objective-level browser automation while the Agent browser-tool bridge is absent.
+- Obscura (selected source project: https://github.com/typerobot/obscura) is the selected headless browser engine for agent automation. Its project README directs users to the published v0.2.8 binary release endpoint documented in docs/OBSCURA.md. The Integrations screen reads its loopback CDP status; it does not start the process or claim objective-level browser automation while the Agent browser-tool bridge is absent.
 - Telegram/Discord screens save local non-secret drafts only. WhatsApp is planned. No bot connection is made.
 - Runs displays real API capability limits. The current Agent gateway exposes no run lifecycle, approvals, cancellation or tool-status endpoints.
 
@@ -84,4 +84,4 @@ GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifie
 
 ## Asset and licensing notes
 
-The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The currently referenced banner is the original asset from the separate NotX Agent repository. AI provider marks remain the property of their respective owners. Third-party icon assets are documented in docs/ASSET_PROVENANCE.md.
+The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The currently referenced banner is the original asset from the separate NotX Agent repository. AI provider marks remain the property of their respective owners. Provider marks are text-only until official logo provenance is verified; no third-party provider-logo feed is used.
