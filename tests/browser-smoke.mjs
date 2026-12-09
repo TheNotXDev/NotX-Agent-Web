@@ -247,9 +247,10 @@ try {
     await page.locator("#send-objective").click();
     await page.locator(".message.agent .bubble").getByText("Live local Agent response").waitFor();
     assert.equal(mockAgentAuthorization, "Bearer browser-test-token", "Agent bearer token was not forwarded to the local bridge");
-    const firstLiveChatPayload = structuredClone(mockAgentPayload);
-    assert.match(firstLiveChatPayload.objective, /research-notes.md/);
-    assert.match(firstLiveChatPayload.messages.at(-1).content, /Key finding: the local Agent gateway accepts chat-completion requests/);
+    const firstLiveObjectivePayload = structuredClone(mockAgentPayload);
+    assert.match(firstLiveObjectivePayload.objective, /research-notes.md/);
+    assert.match(firstLiveObjectivePayload.objective, /Key finding: the local Agent gateway accepts chat-completion requests/);
+    assert.equal(firstLiveObjectivePayload.project_id, "personal", "Objective must preserve the active project ID");
     await page.locator("#chat-runtime-status").getByText("Chat endpoint connected").waitFor();
     await page.locator('.sidebar nav [data-route="overview"]').click();
     await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
