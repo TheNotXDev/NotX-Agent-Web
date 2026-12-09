@@ -198,10 +198,33 @@ function activeProject(){return state.projects.find(p=>p.id===state.activeProjec
 function activeConversation(){return state.conversations.find(c=>c.id===state.activeConversation)||null}
 function syncViewportClasses(){
  const width=Number(window.innerWidth)||document.documentElement.clientWidth||0;
+ const mobile=width<=780;
  document.documentElement.classList.toggle("compact-layout",width<=1100);
- document.documentElement.classList.toggle("mobile-layout",width<=780);
+ document.documentElement.classList.toggle("mobile-layout",mobile);
  const reduced=window.matchMedia?window.matchMedia("(prefers-reduced-motion: reduce)").matches:false;
  document.documentElement.classList.toggle("reduce-motion",reduced);
+ const menu=document.querySelector(".mobile-menu");
+ const sidebar=document.querySelector(".sidebar");
+ const scrim=document.querySelector(".scrim");
+ const app=document.querySelector(".app");
+ if(menu)menu.style.display=mobile?"grid":"";
+ if(app)app.style.gridTemplateColumns=mobile?"minmax(0,1fr)":"";
+ if(sidebar){
+  sidebar.style.position=mobile?"fixed":"";
+  sidebar.style.left=mobile?(sidebar.classList.contains("open")?"0px":"-280px"):"";
+  sidebar.style.top=mobile?"0":"";
+  sidebar.style.width=mobile?"260px":"";
+  sidebar.style.height=mobile?"100vh":"";
+  sidebar.style.zIndex=mobile?"30":"";
+ }
+ if(scrim){
+  scrim.style.position=mobile?"fixed":"";
+  scrim.style.inset=mobile?"0":"";
+  scrim.style.background=mobile?"rgba(0,0,0,.62)":"";
+  scrim.style.zIndex=mobile?"25":"";
+  if(mobile&&!scrim.classList.contains("open"))scrim.style.display="none";
+  if(!mobile)scrim.style.display="";
+ }
 }
 window.addEventListener("resize",syncViewportClasses,{passive:true});
 if(window.matchMedia){
@@ -400,8 +423,8 @@ function importWorkspace(){
  });
 }
 function deleteAllData(){if(!confirm("Permanently delete all NotX Web prototype data stored in this browser?"))return;try{localStorage.removeItem(STORE_KEY)}catch(e){toast("Browser storage is unavailable; stored data may remain.")}state=structuredClone(initial);launchScreen.hidden=false;appShell.classList.add("launch-hidden");render();toast("Local prototype data cleared from the current app session.")}
-function openDrawer(){$("#sidebar").classList.add("open");$("#scrim").classList.add("open");$("#mobile-menu").setAttribute("aria-expanded","true");$("#mobile-menu").setAttribute("aria-label","Close navigation")}
-function closeDrawer(){$("#sidebar").classList.remove("open");$("#scrim").classList.remove("open");$("#mobile-menu").setAttribute("aria-expanded","false");$("#mobile-menu").setAttribute("aria-label","Open navigation")}
+function openDrawer(){$("#sidebar").classList.add("open");$("#scrim").classList.add("open");if(document.documentElement.classList.contains("mobile-layout")){$("#sidebar").style.left="0px";$("#scrim").style.display="block"}$("#mobile-menu").setAttribute("aria-expanded","true");$("#mobile-menu").setAttribute("aria-label","Close navigation")}
+function closeDrawer(){$("#sidebar").classList.remove("open");$("#scrim").classList.remove("open");if(document.documentElement.classList.contains("mobile-layout")){$("#sidebar").style.left="-280px";$("#scrim").style.display="none"}$("#mobile-menu").setAttribute("aria-expanded","false");$("#mobile-menu").setAttribute("aria-label","Open navigation")}
 const launchScreen=$("#launch-screen"),appShell=document.querySelector(".app");
 if(state.termsAccepted){launchScreen.hidden=true;appShell.classList.remove("launch-hidden")}
 $("#launch-get-started").addEventListener("click",()=>{
