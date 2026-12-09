@@ -35,6 +35,7 @@ The Agent runtime is the source of truth for model configuration, provider keys,
 - Agent bearer token is volatile page memory only; refresh clears it.
 - Server forwards only the two fixed Agent gateway routes on loopback.
 - Reject untrusted Host headers and mismatched Origin headers.
+- Serve a restrictive Content Security Policy: scripts, styles and network connections stay same-origin; the existing remote mascot image host is explicitly allowed for images only; objects, framing, and external form posts are blocked.
 - Never log request bodies or Authorization headers.
 - Enforce bounded request/response sizes and upstream timeouts.
 - Agent gateway itself authenticates requests and enforces emergency-stop state.
