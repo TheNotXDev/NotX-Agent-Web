@@ -10,6 +10,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = path.join(root, "index.html");
 let mockAgentAuthorization = null;
 let mockAgentPayload = null;
+let mockBrowserStatusAuthorization = null;
+let mockBrowserStatusCalls = 0;
 const mockRunId = "11111111-1111-4111-8111-111111111111";
 const mockConversationId = "browser-agent-conversation";
 const server = http.createServer((req, res) => {
@@ -18,6 +20,18 @@ const server = http.createServer((req, res) => {
   if (safe === "/api/agent/health" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ status: "ok", agent: "NotX" }));
+    return;
+  }
+  if (safe === "/api/agent/v1/browser/status" && req.method === "GET") {
+    mockBrowserStatusAuthorization = req.headers.authorization || null;
+    mockBrowserStatusCalls += 1;
+    const ok = mockBrowserStatusAuthorization === "Bearer browser-test-token";
+    res.writeHead(ok ? 200 : 401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(ok ? {
+      engine: "Obscura", version: "0.2.8", binary_verified: true,
+      tools_enabled: true, access_mode: "custom", ready: true,
+      approval_required_for: ["browser_click", "browser_fill", "browser_type", "browser_press_key"]
+    } : { error: "unauthorized" }));
     return;
   }
   if (safe === "/api/agent/v1/runs" && req.method === "POST") {
@@ -258,6 +272,11 @@ try {
     await page.locator('.sidebar nav [data-route="runs"]').click();
     await page.getByText("Objective run history", { exact: true }).waitFor();
     await page.getByText("Global Emergency STOP", { exact: true }).waitFor();
+    await page.locator('.sidebar nav [data-route="integrations"]').click();
+    await page.locator("#obscura-status").getByText("READY · OBSCURA 0.2.8").waitFor();
+    assert.equal(mockBrowserStatusAuthorization, "Bearer browser-test-token", "Obscura readiness must use the authenticated Agent API");
+    assert.ok(mockBrowserStatusCalls > 0, "Integrations did not query Agent-managed Obscura readiness");
+    await page.getByText(/Custom web access profile/).waitFor();
     await page.locator('.sidebar nav [data-route="chat"]').click();
     assert.match(mockAgentPayload.objective, /Continue with the live local Agent/);
     for (let i = 0; i < 21; i++) {
