@@ -1,6 +1,7 @@
 from __future__ import annotations
 import http.client
 import json
+import re
 import threading
 import tempfile
 import unittest
@@ -62,15 +63,21 @@ class BridgeTests(unittest.TestCase):
         response=conn.getresponse()
         self.assertEqual(response.status,200)
         csp=response.getheader("Content-Security-Policy","")
+        response_body=response.read()
         self.assertIn("default-src 'self'",csp)
         self.assertIn("connect-src 'self'",csp)
         self.assertIn("img-src 'self' https://raw.githubusercontent.com",csp)
         self.assertIn("object-src 'none'",csp)
         self.assertIn("frame-ancestors 'none'",csp)
+        script_policy=re.search(r"script-src ([^;]+)",csp)
+        self.assertIsNotNone(script_policy)
+        self.assertNotIn("unsafe-inline",script_policy.group(1))
         self.assertNotIn("unsafe-eval",csp)
+        nonce=re.search(r"nonce-([^' ]+)",script_policy.group(1))
+        self.assertIsNotNone(nonce)
+        self.assertIn(f'<script nonce="{nonce.group(1)}">'.encode(),response_body)
         self.assertEqual(response.getheader("X-Content-Type-Options"),"nosniff")
         self.assertEqual(response.getheader("X-Frame-Options"),"DENY")
-        response.read()
         conn.close()
 
     def test_api_health_is_proxied_to_loopback_agent(self):
