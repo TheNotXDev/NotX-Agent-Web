@@ -185,10 +185,41 @@ function openAgentConnection(){
    const data=await response.json().catch(()=>({}));
    if(!response.ok||data.status!=="ok")throw new Error(data.error||"NotX Agent gateway is not reachable.");
    agentToken=token;agentGatewayReachable=true;agentAuthenticated=false;
-   closeModal();updateAgentStatus();render();
-   toast("Gateway reachable. Token will be verified securely on the first chat request.");
+   closeModal();await syncAgentConversations();updateAgentStatus();render();
+   toast("Gateway reachable. Agent history syncs when the connected Agent API supports it; the token remains in page memory.");
   }catch(error){toast("Could not reach the local Agent gateway. Start notx gateway and python server.py, then retry.");}
  });
+}
+
+async function syncAgentConversations(){
+ if(!agentToken)return;
+ try{
+  const listResponse=await fetch("/api/agent/v1/conversations?project_id="+encodeURIComponent(state.activeProject)+"&limit=100",{headers:{"Authorization":"Bearer "+agentToken},cache:"no-store"});
+  if(listResponse.status===404)return;
+  const listing=await listResponse.json().catch(()=>({}));
+  if(!listResponse.ok)throw new Error(listing.error||"Could not read Agent conversation history.");
+  const rows=Array.isArray(listing.data)?listing.data:[];
+  const details=await Promise.all(rows.slice(0,50).map(async row=>{
+   const response=await fetch("/api/agent/v1/conversations/"+encodeURIComponent(row.id),{headers:{"Authorization":"Bearer "+agentToken},cache:"no-store"});
+   if(!response.ok)return null;
+   const payload=await response.json().catch(()=>({}));
+   return payload.data||null;
+  }));
+  for(const record of details.filter(Boolean)){
+   let local=state.conversations.find(item=>item.agentConversationId===record.id);
+   const messages=(record.messages||[]).filter(m=>["user","assistant","system"].includes(m.role)).slice(-500).map(m=>({role:m.role==="user"?"user":"agent",text:String(m.content||""),time:Date.parse(m.created_at)||Date.now()}));
+   const createdAt=Date.parse(record.created_at)||Date.now();
+   if(!local){
+    local={id:"agent-"+record.id,agentConversationId:record.id,title:String(record.title||"Agent conversation").slice(0,100),createdAt,projectId:state.activeProject,preview:messages.at(-1)?.text.slice(0,90)||"",messages};
+    state.conversations.unshift(local);
+   }else{
+    local.title=String(record.title||local.title).slice(0,100);
+    local.messages=messages;
+    local.preview=messages.at(-1)?.text.slice(0,90)||"";
+   }
+  }
+  saveState();
+ }catch(error){toast(error?.message||"Agent conversation history could not be synchronized.");}
 }
 
 function loadState(){try{const raw=localStorage.getItem(STORE_KEY);if(raw){const parsed=JSON.parse(raw);const restored=Object.assign(structuredClone(initial),normalizeImportedWorkspace(parsed));try{localStorage.setItem(STORE_KEY,JSON.stringify(restored))}catch(writeError){console.warn("Sanitized workspace could not be written back to browser storage",writeError)}return restored}}catch(e){console.warn("Local workspace could not be read or validated",e)}return structuredClone(initial)}
