@@ -184,12 +184,12 @@ try {
     for (let i = 0; i < 21; i++) {
       const marker = "History turn " + i;
       const responsePromise = page.waitForResponse(response =>
-        response.url().endsWith("/api/agent/v1/chat/completions") &&
-        (response.request().postData() || "").includes(marker)
+        response.url().endsWith("/api/agent/v1/chat/completions")
       );
       await page.locator("#objective-input").fill(marker);
       await page.locator("#send-objective").click();
       await responsePromise;
+      assert.equal(mockAgentPayload.messages.at(-1).content, marker, "The local Agent bridge received the wrong history-turn content");
       await page.waitForFunction(expected => {
         const state = JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}");
         const conversation = (state.conversations || []).find(c => c.id === state.activeConversation);
