@@ -22,6 +22,12 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
         if self.path=="/health": self._send(200,{"status":"ok","agent":"NotX"})
         elif self.path.startswith("/v1/conversations"):
             self._send(200,{"data":[]})
+        elif self.path.startswith("/v1/runs"):
+            self._send(200,{"run":{"id":"11111111-1111-4111-8111-111111111111","status":"running"},"events":[]})
+        elif self.path.startswith("/v1/approvals"):
+            self._send(200,{"approvals":[]})
+        elif self.path=="/v1/emergency-stop":
+            self._send(200,{"stopped":False})
         else: self._send(404,{"error":"not_found"})
     def do_POST(self):
         received["path"]=self.path
@@ -31,6 +37,14 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
             self._send(201,{"data":{"id":"conv-1","title":"New conversation","messages":[]}})
         elif self.path=="/v1/objectives":
             self._send(200,{"conversation_id":"conv-1","answer":"Objective complete","status":"completed"})
+        elif self.path=="/v1/runs":
+            self._send(202,{"run":{"id":"11111111-1111-4111-8111-111111111111","status":"queued"}})
+        elif self.path=="/v1/emergency-stop":
+            self._send(200,{"status":"stopped","latched":True})
+        elif self.path.endswith("/cancel"):
+            self._send(202,{"status":"cancellation_requested","cancellation_requested":True})
+        elif self.path.startswith("/v1/approvals/"):
+            self._send(200,{"status":"approved"})
         else:
             self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
     def do_DELETE(self):
@@ -159,6 +173,56 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(received["path"],"/v1/conversations/conv-1")
         self.assertEqual(json.loads(body)["deleted"],True)
+
+    def test_async_run_api_requires_token_and_forwards_objective(self):
+        received.clear()
+        payload=json.dumps({"objective":"inspect safely","project_id":"demo"})
+        status,body,_=self.request("POST","/api/agent/v1/runs",payload,
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,202)
+        self.assertEqual(received["path"],"/v1/runs")
+        self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+        self.assertEqual(received["body"],{"objective":"inspect safely","project_id":"demo"})
+
+    def test_run_status_and_events_are_allowlisted(self):
+        received.clear()
+        run_id="11111111-1111-4111-8111-111111111111"
+        status,body,_=self.request("GET","/api/agent/v1/runs/"+run_id+"?after_id=4",
+            headers={"Authorization":"Bearer bridge-test-token"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/runs/"+run_id+"?after_id=4")
+        self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+        status,body,_=self.request("GET","/api/agent/v1/runs/"+run_id+"/events?after_id=4",
+            headers={"Authorization":"Bearer bridge-test-token"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/runs/"+run_id+"/events?after_id=4")
+
+    def test_approval_cancel_and_emergency_stop_routes_are_allowlisted(self):
+        received.clear()
+        run_id="11111111-1111-4111-8111-111111111111"
+        status,body,_=self.request("POST","/api/agent/v1/runs/"+run_id+"/cancel","{}",
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,202)
+        self.assertEqual(received["path"],"/v1/runs/"+run_id+"/cancel")
+        approval_id="a"*32
+        status,body,_=self.request("POST","/api/agent/v1/approvals/"+approval_id,
+            json.dumps({"decision":"approve"}),
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/approvals/"+approval_id)
+        status,body,_=self.request("POST","/api/agent/v1/emergency-stop","{}",
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/emergency-stop")
+        self.assertEqual(json.loads(body)["latched"],True)
+
+    def test_approval_route_rejects_invalid_decision_without_forwarding(self):
+        received.clear()
+        status,body,_=self.request("POST","/api/agent/v1/approvals/"+("b"*32),
+            json.dumps({"decision":"maybe"}),
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,400)
+        self.assertNotIn("path",received)
 
     def test_unlisted_api_route_is_closed(self):
         status,body,_=self.request("POST","/api/arbitrary","{}")
