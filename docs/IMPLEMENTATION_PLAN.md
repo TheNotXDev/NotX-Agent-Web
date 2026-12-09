@@ -261,4 +261,4 @@ The three-pass gate is therefore **not fully passed**. Only Review A is fully gr
 - [x] Obscura status discovery now checks the pinned home-directory install, `NOTX_OBSCURA_PATH`, or PATH and displays a correctly quoted start command; it never launches the process.
 - [x] Exact owner-provided mascot banner and portrait bytes were inspected in the uploaded Project Pack. Both files carry RIFF/WEBP bytes despite their `.png` source names. Sizes and hashes are recorded in `docs/ASSET_PROVENANCE.md`.
 - [ ] The two mascot originals are not yet bundled as binary files in this repository, so the launch banner still depends on the separate Agent repository and offline asset completion remains pending.
-- [x] Exact-head Obscura installer/browser/bridge CI run #72 passed all five jobs on commit `c71b1bfbb9d37c1ee9f0ab6f270b76b37e8ed511`.
+- [x] Exact-head Obscura installer/browser/bridge CI run #77 passed all five jobs on commit `35030795003c10119fb94bf83ebaba0b6b179a9b`.
