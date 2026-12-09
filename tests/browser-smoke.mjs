@@ -103,6 +103,30 @@ async function completeOnboarding() {
   assert.equal(saved.personality, "concise");
   assert.equal(saved.permissions.global, false);
   assert.equal(saved.permissions.web, true);
+
+  // Existing installations from before the terms gate must accept the new terms once.
+  await page.evaluate(() => {
+    const legacy = JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}");
+    delete legacy.termsAccepted;
+    localStorage.setItem("notx-web-workspace-v1", JSON.stringify(legacy));
+  });
+  await page.reload();
+  await page.locator("#launch-screen").waitFor({ state: "visible" });
+  await page.locator("#launch-get-started").click();
+  await page.getByText("Terms & privacy", { exact: true }).waitFor();
+  assert.equal(await page.locator("#terms-next").isDisabled(), true);
+  await page.locator("#terms-accept").check();
+  await page.locator("#terms-next").click();
+  await page.locator(".hero h2").waitFor();
+  assert.equal(await page.locator("#modal-backdrop").evaluate(el => el.classList.contains("open")), false,
+    "A legacy completed workspace should not be forced through onboarding again");
+  const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
+  assert.equal(migrated.onboardingComplete, true);
+  assert.equal(migrated.termsAccepted, true);
+  await page.reload();
+  await page.locator(".hero h2").waitFor();
+  assert.equal(await page.locator("#launch-screen").isHidden(), true,
+    "A user who accepted the terms should not see the launch gate on every visit");
 }
 
 async function pass(name, fn) {
