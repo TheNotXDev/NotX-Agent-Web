@@ -225,3 +225,29 @@ A slice advances only when all three reviews pass. Environmental or unavailable 
 - Owner-provided mascot portrait and embedded pose candidates have not yet been imported as verified local repository assets; the existing banner is still loaded from the separate Agent repository. Official provider logo assets remain omitted pending provenance verification.
 - Obscura CI verifies Linux x86_64 only. Physical Android/Termux and native Obscura runtime acceptance on Windows/macOS remain unverified; the v0.2.8 release does not publish an Android/Termux archive.
 - No pull request has been opened and `main` remains untouched. Do not mark this project production-complete until the above dependencies and manual platform checks are resolved.
+
+
+Historical CI note clarification: the earlier statement that the exact-head macOS rerun was pending is superseded by run #59 on commit `ee18a0601b262f65dfa0ef186a59f02bee6481b8`, where static checks, Obscura browser smoke and Ubuntu/Windows/macOS bridge tests all passed.
+
+
+## 13. Three-pass review results — 2026-12-09, exact head `ee18a0601b262f65dfa0ef186a59f02bee6481b8`
+
+### Review A — correctness: PASS for the Web branch CI scope
+
+- Exact-head run #59 passed static checks, the Obscura v0.2.8 browser smoke suite, and Python bridge/launcher tests on Ubuntu, Windows and macOS (5/5 jobs).
+- Browser coverage exercised onboarding, responsive layouts, local project/conversation flows, import/export, text attachment acceptance/rejection, and authenticated chat forwarding to the local mock Agent.
+- The status bridge is read-only and checks only the configured loopback Obscura CDP version endpoint.
+
+### Review B — security and truthfulness: PARTIAL, production blockers remain
+
+- Provider API-key and Telegram/Discord bot-token inputs were removed from the Web forms because there is no secure Agent credential endpoint. Permission settings are shown as local requested defaults, not as enforced runtime switches.
+- Agent bearer tokens remain page-memory-only; the Python bridge binds to loopback and uses an allow-listed route set. Obscura CDP is not exposed on LAN by the Web bridge.
+- Browser localStorage, attachment text and JSON backups remain plaintext. No encryption-at-rest or E2E claim is made. The current hero banner is still fetched from the Agent repository, so the app is not fully asset-offline. These are unresolved risks, not review passes.
+
+### Review C — user experience and platform: PARTIAL
+
+- Obscura v0.2.8 passes the Linux x86_64 CI smoke suite. Python bridge/launcher checks pass on Ubuntu, Windows and macOS.
+- Native Obscura runtime checks on Windows/macOS and physical Android/Termux acceptance have not been run. The v0.2.8 release does not publish an Android/Termux archive.
+- Real keyboard/screen-reader review and independent manual mobile-device review remain outstanding; passing Playwright viewport checks is not a substitute.
+
+The three-pass gate is therefore **not fully passed**. Only Review A is fully green; Reviews B and C remain conditional until their stated blockers are resolved. Do not open a release or mark production complete on the strength of CI alone.
