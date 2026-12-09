@@ -41,7 +41,7 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
 
 The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, checks Host/Origin, serves only the app and approved assets, and forwards only explicitly allow-listed conversation, objective/run, approval, cancellation, Emergency STOP, health and Obscura status requests to the configured local Agent. It never writes the bearer token to disk or logs it.
 
-Change the Agent port with `python server.py --agent-port 8765` (default 8765), the Web port with `python server.py --port 8787` (default 8787), and the Obscura status port with `python server.py --browser-port 9222` (default 9222). Set `NOTX_OBSCURA_PATH` to a non-default Obscura binary path. Public/LAN binding is intentionally rejected.
+Change the Agent port with `python server.py --agent-port 8765` (default 8765) and the Web port with `python server.py --port 8787` (default 8787). The optional `--browser-port 9222` setting remains only for the separate legacy CDP diagnostics route; it is not used to determine Agent-managed browser readiness. Set `NOTX_OBSCURA_PATH` to a non-default Obscura binary path for local diagnostics/install checks. Public/LAN binding is intentionally rejected.
 
 ## Platform notes
 
@@ -67,7 +67,7 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 - With Agent `main` or another older gateway, Web falls back to its older objective/chat path. That fallback is not the PR #17 run/event API and must not be described as registered-tool execution if the Agent responds through model chat only.
 - Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
 - Provider names link to official websites; provider logo images are omitted until exact official-source provenance is verified. Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
-- Obscura (selected source project: https://github.com/typerobot/obscura) is the selected headless browser engine for agent automation. Its project README directs users to the published v0.2.8 binary release endpoint documented in docs/OBSCURA.md. The Integrations screen reads its loopback CDP status; it does not start the process or claim objective-level browser automation while the Agent browser-tool bridge is absent.
+- Obscura (selected source project: https://github.com/typerobot/obscura) is the selected headless browser engine for Agent automation. Its project README directs users to the published v0.2.8 binary release endpoint documented in docs/OBSCURA.md. With Agent PR #17's candidate gateway, the Integrations screen calls the authenticated `GET /v1/browser/status` route and separately reports binary verification and whether the current Agent access profile exposes browser tools. The Agent launches a per-objective stdio MCP session only when a browser tool is invoked; a separate CDP diagnostics server is not required. Older Agent builds are clearly reported as not exposing managed browser readiness.
 - Telegram/Discord screens save local non-secret drafts only. WhatsApp is planned. No bot connection is made.
 - Runs displays live run history and control states only when the connected Agent exposes the PR #17 candidate endpoints. Older Agent builds are labelled as unsupported for those run controls.
 
