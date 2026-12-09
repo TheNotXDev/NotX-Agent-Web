@@ -160,6 +160,7 @@ try {
         files: [uploadFixture],
         nodeId: input.nodeId
       });
+      await page.locator("#chat-attachment").dispatchEvent("change");
     } finally {
       await uploadSession.detach();
       fs.rmSync(uploadFixture, { force: true });
