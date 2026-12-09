@@ -546,7 +546,7 @@ async function sendObjective(){
  }catch(error){
   const index=c.messages.findIndex(m=>m.id===pendingId);
   const message=error?.message||"Unknown connection error";
-  if(index>=0&&c.messages[index].runId&&c.activeRunId){
+  if(index>=0&&c.messages[index].runId&&c.activeRunId&&!["failed","cancelled","interrupted"].includes(c.messages[index].runStatus)){
    c.messages[index].pending=true;
    c.messages[index].text="RUN MONITORING PAUSED — "+message+" Reconnect to resume monitoring; the Agent run may still be active.";
   }else if(index>=0){
