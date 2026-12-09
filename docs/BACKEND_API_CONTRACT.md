@@ -44,6 +44,7 @@ The Agent feature branch `feature/web-local-api-v1`, based on the existing V1 in
 - `GET /v1/runs/<id>` and `GET /v1/runs/<id>/events?after_id=...` — inspect run state, result, tool outcomes and ordered events.
 - `POST /v1/runs/<id>/cancel` — request cooperative cancellation.
 - `GET /v1/approvals?run_id=...` and `POST /v1/approvals/<id>` — review and resolve pending operator approvals.
+- Register Obscura v0.2.8 MCP browser tools per objective, with public-URL navigation, page snapshots, and high-risk approval for clicks and form/keyboard input.
 - `GET/POST /v1/emergency-stop` — inspect and activate the persistent Emergency STOP latch.
 - Conversation create/list/read/delete routes backed by the Agent's local SQLite store.
 
