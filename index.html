@@ -151,6 +151,14 @@ let agentGatewayReachable=false;
 let agentAuthenticated=false;
 let pendingAttachment=null;
 const pollingRuns=new Set();
+async function agentApiRequest(path,method="GET",payload=null){
+ if(!agentToken)throw new Error("Connect the local NotX Agent first.");
+ if(typeof path!=="string"||!/^\/v1\/[a-z0-9/?=&._-]+$/i.test(path))throw new Error("Unsupported Agent API route.");
+ const headers={"Authorization":"Bearer "+agentToken,"Accept":"application/json"};
+ const options={method,headers,cache:"no-store"};
+ if(payload!==null){headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
+ return fetch("/api/agent"+path,options);
+}
 function updateAgentStatus(){
  const label=agentAuthenticated?"Agent Chat Connected":agentGatewayReachable?"Gateway Reachable":"Agent Offline";
  const pill=$("#agent-status");
