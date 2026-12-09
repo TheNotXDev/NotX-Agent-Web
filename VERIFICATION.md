@@ -110,7 +110,7 @@ The branch is still a functional local frontend prototype with live model-chat b
 - [x] Added a read-only loopback Obscura CDP status check to the local Web bridge and Integrations screen. The status endpoint never starts or controls Obscura.
 - [x] Browser smoke runner now uses `playwright-core` only as a CDP client and connects to an externally started Obscura process.
 - [x] CI downloads the pinned Obscura v0.2.8 Linux x86_64 archive and verifies SHA-256 `f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec` before startup. Chromium installation was removed from the browser job.
-- [ ] Exact-head Obscura browser smoke compatibility. Await the new GitHub Actions run; no Chromium fallback is permitted.
+- [x] Exact-head Obscura v0.2.8 browser smoke compatibility verified on run #58 (commit `aba9a0f8d71c772bf944282af35991783d5acb11`); all five jobs passed, including all four browser smoke passes and bridge tests on Ubuntu, Windows and macOS. No Chromium binary is installed or launched.
 - [ ] Native macOS/Windows/Android Obscura installation acceptance; CI currently uses Linux x86_64 for the browser engine and retains the existing OS matrix for the Python bridge.
 - [ ] Agent browser-tool/MCP dispatch, objective-level use, permission enforcement and run-status integration. The Agent main API does not expose these endpoints, so the UI currently provides status diagnostics only.
 
@@ -152,3 +152,6 @@ The later commits `26932ce`, `47e09c4` and `984572c` update only README, impleme
 - [x] Settings displays requested permission defaults as local preferences, clearly marked **not enforced**. It does not expose controls that imply browser-side permission changes can grant runtime access.
 - [x] Provider URL validation rejects embedded userinfo, query parameters and fragments.
 - [x] Static checks, all four Obscura browser smoke passes, and Ubuntu/Windows/macOS bridge and launcher tests passed 5/5 on exact commit `3b8241f7e58344be27429f90a3ddd47c57a2f070`, GitHub Actions run [#55](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48234715442).
+
+
+The latest green run verifies the Web repository's current CI scope; it does not certify a production autonomous agent or replace the outstanding Agent API, encrypted storage, local mascot import, provider verification, integrations and physical Android/Termux acceptance.
