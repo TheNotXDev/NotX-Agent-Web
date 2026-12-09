@@ -207,7 +207,7 @@ function syncViewportClasses(){
  const sidebar=document.querySelector(".sidebar");
  const scrim=document.querySelector(".scrim");
  const app=document.querySelector(".app");
- if(menu)menu.style.display=mobile?"grid":"";
+ if(menu){menu.hidden=!mobile;menu.style.setProperty("display",mobile?"grid":"none","important");menu.style.visibility=mobile?"visible":"hidden";}
  if(app)app.style.gridTemplateColumns=mobile?"minmax(0,1fr)":"";
  if(sidebar){
   sidebar.style.position=mobile?"fixed":"";
