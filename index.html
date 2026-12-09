@@ -550,6 +550,7 @@ async function sendObjective(){
    c.messages[index].pending=true;
    c.messages[index].text="RUN MONITORING PAUSED — "+message+" Reconnect to resume monitoring; the Agent run may still be active.";
   }else if(index>=0){
+   delete c.activeRunId;
    c.messages[index]={role:"agent",demo:true,text:"LOCAL AGENT REQUEST FAILED — "+message+" Check that the gateway is running, the token is correct, a provider/model is configured, and NotX is not emergency-stopped.",time:Date.now()};
   }
  }finally{
