@@ -63,3 +63,38 @@ This checklist is derived from the owner-provided NotX Web Project Pack. A check
 ## Production gate
 
 The working branch currently passes its static, Obscura browser-smoke and cross-platform Python bridge CI matrix. It is not production-complete. Production acceptance remains blocked by Agent objective/tool/run/approval/stop APIs, durable encrypted local storage and key management, exact local owner mascot asset import, live provider verification, real messaging adapters, manual accessibility/security reviews, and physical Android/Termux validation. Do not mark this checklist complete based only on CI.
+
+
+## Current integration addendum — 2026-12-09
+
+This section supersedes the earlier Agent-integration checkboxes above where those earlier notes say that no run API or PR exists. It does **not** override production blockers.
+
+### Web branch evidence
+
+- [x] Web frontend submits asynchronous objectives to the candidate `POST /v1/runs` API and keeps backward compatibility with older gateway routes.
+- [x] Web UI polls Agent-persisted run state and ordered events and displays run result/tool-step state.
+- [x] Web UI requests pending approvals and sends authenticated approve/deny decisions.
+- [x] Web UI sends per-run cancellation requests and reports the Agent's response; runtime cancellation remains cooperative at safe checkpoints.
+- [x] Web UI can read and activate the Agent's global Emergency STOP latch; it does not offer a Web resume action.
+- [x] Local Python bridge allows only the specific loopback/same-origin conversation, run, approval, cancellation and STOP routes.
+- [x] Obscura browser smoke, static checks and Ubuntu/Windows/macOS bridge/launcher matrix passed 5/5 on exact Web commit `f79c277b98a02f27a6c12dc541b9d969a0a5d03f` — [Actions run #208](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48253613895).
+
+### Agent candidate evidence — not yet accepted for release
+
+- [x] Separate Agent implementation is available in Draft PR #17, branch `feature/web-local-api-v1`, based on the V1 integration candidate.
+- [x] Candidate includes persistent run records/events, approvals, cancellation, STOP routes, startup interrupted-run recovery, and protection against deleting a conversation during active execution.
+- [ ] Latest exact-head Agent test/package matrix is not yet green/verified. Keep Agent PR #17 in Draft until its complete current-head test matrix passes and the V1 base PR chain is reviewed.
+- [ ] These routes are not part of the current Agent `main` branch until the candidate is reviewed and merged. Do not report them as available from the published Agent main release.
+
+### Production blockers remain open
+
+- [ ] Actual Obscura browser-tool dispatch through the Agent tool registry, including real page actions under the Agent permission/approval system.
+- [ ] Encrypted durable browser conversation cache and encrypted exports/key management.
+- [ ] Bundle the two exact owner-provided mascot WebP originals byte-for-byte; remove the remote banner dependency. The source filenames end in PNG but their byte format is WebP. No generated substitutes or unverified embedded pose candidates are accepted.
+- [ ] Official-source provider logo assets and offline packaging.
+- [ ] Live provider connectivity verification and Agent-side credential UX.
+- [ ] Live Telegram/Discord/WhatsApp adapters.
+- [ ] Unified `notx start` entry point and cross-platform installation acceptance.
+- [ ] Physical Android/Termux run, native Obscura checks on non-Linux supported platforms, live-provider tests, and independent accessibility/security review.
+
+The project is **not production-complete**. Passing Web CI proves only the automated scope listed above. It does not certify Agent PR #17, encryption, actual browser automation, live integrations, or physical-device acceptance.
