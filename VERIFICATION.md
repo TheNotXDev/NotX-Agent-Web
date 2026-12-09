@@ -143,3 +143,12 @@ The Obscura browser acceptance and cross-platform Python bridge/launcher CI are 
 - [x] Obscura browser smoke and all platform bridge/launcher checks passed 5/5 on exact code commit `0fa75a1d48fbde9321e7abb8160464be284c399c`, GitHub Actions run [#47](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48234381184).
 
 The later commits `26932ce`, `47e09c4` and `984572c` update only README, implementation-plan and design-system documentation for this flow; their CI runs are being checked separately.
+
+
+## Credential and permission-boundary hardening — 2026-12-09
+
+- [x] Provider configuration forms collect only non-secret model metadata; no API-key input is present. Live provider credentials remain in the Agent CLI/runtime.
+- [x] Telegram and Discord draft forms collect only non-secret scope metadata; no bot-token input is present and no connection is attempted.
+- [x] Settings displays requested permission defaults as local preferences, clearly marked **not enforced**. It does not expose controls that imply browser-side permission changes can grant runtime access.
+- [x] Provider URL validation rejects embedded userinfo, query parameters and fragments.
+- [x] Static checks, all four Obscura browser smoke passes, and Ubuntu/Windows/macOS bridge and launcher tests passed 5/5 on exact commit `3b8241f7e58344be27429f90a3ddd47c57a2f070`, GitHub Actions run [#55](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/48234715442).
