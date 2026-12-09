@@ -201,7 +201,7 @@ try {
     await page.locator("#agent-connect").click();
     await page.locator("#gateway-token").fill("browser-test-token");
     await page.locator("#modal-save").click();
-    await page.getByText("Gateway reachable. Token will be verified securely on the first chat request.").waitFor();
+    await page.getByText("Gateway reachable. Agent history syncs when the connected Agent API supports it; the token remains in page memory.").waitFor();
     let stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token leaked into browser storage");
 
