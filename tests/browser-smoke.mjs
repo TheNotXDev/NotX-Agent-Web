@@ -64,6 +64,14 @@ async function setInputFilesWithObscura(selector, name, contents) {
 }
 
 async function completeOnboarding() {
+  await page.locator("#launch-screen").waitFor({ state: "visible" });
+  assert.equal(await page.getByRole("button", { name: /Explore System/i }).count(), 0);
+  await page.locator("#launch-get-started").click();
+  await page.getByText("Terms & privacy", { exact: true }).waitFor();
+  assert.equal(await page.locator("#terms-next").isDisabled(), true, "Terms must block setup until accepted");
+  await page.locator("#terms-accept").check();
+  assert.equal(await page.locator("#terms-next").isEnabled(), true);
+  await page.locator("#terms-next").click();
   await page.getByText("Welcome to NotX", { exact: true }).waitFor();
   await page.locator("#modal-save").click();
   await page.locator("#setup-provider").waitFor();
