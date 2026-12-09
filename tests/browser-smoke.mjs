@@ -232,7 +232,7 @@ try {
     assert.ok(!stored.includes("sk-test-must-not-persist"), "API key leaked into browser storage");
     assert.ok(stored.includes("gpt-4.1-mini"), "Non-secret model metadata was not saved");
     await page.locator('.sidebar nav [data-route="chat"]').click();
-    page.once("dialog", dialog => dialog.accept());
+    await page.evaluate(() => { window.confirm = () => true; });
     await page.locator('.page-head [data-action="delete-conversation"]').click();
     await page.getByText("No saved objectives").waitFor();
     stored = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
