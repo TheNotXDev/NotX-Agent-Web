@@ -4,7 +4,7 @@
 
 NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
 
-> **Current integration scope:** NotX Web can connect to the separate Agent's local chat-completions endpoint. The current Agent `respond()` path calls the configured model; it does not run registered tools. Run tracking, approvals, task cancellation, attachment-file APIs and bot integrations are not exposed by the current Agent gateway.
+> **Integration status:** The published NotX Agent `main` branch still exposes health and synchronous chat-completions only. Agent PR #17 is a separate, unmerged V1 candidate that adds authenticated asynchronous objective runs, persistent run/event history, approvals, cancellation and Emergency STOP routes. NotX Web contains the matching client and local bridge, with a truthful fallback to model chat on older gateways. Do not treat PR #17 capabilities as available in Agent `main` until its PR and V1 base chain are reviewed and merged.
 
 ## Run with NotX Agent
 
@@ -56,11 +56,13 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 - Local Projects, conversations and knowledge notes support create/edit/delete/search as applicable. Chat conversations can be deleted explicitly; deleting a project also removes its local conversations and notes.
 - Export a versioned NotX Web JSON backup and restore it later. Restore validates the schema, version, size, record limits and project IDs; unknown fields, API keys, bot tokens and unsafe provider URLs are discarded.
 - Chat supports plain-text, Markdown, JSON, CSV, YAML, log and source-text attachments up to 32 KB. File text is included in the submitted user message. Images and PDFs are not accepted because the Agent gateway has no file-attachment endpoint.
+- With Agent PR #17's candidate gateway, objectives are submitted asynchronously, then real Agent run states/events and per-run tool outcomes are polled. Pending approval decisions, per-run cancellation and the global Emergency STOP are sent to authenticated Agent routes. Cancellation is cooperative at runtime checkpoints; the UI does not fabricate a completed state.
+- With Agent `main` or another older gateway, Web falls back to its older objective/chat path. That fallback is not the PR #17 run/event API and must not be described as registered-tool execution if the Agent responds through model chat only.
 - Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
 - Provider names link to official websites; provider logo images are omitted until exact official-source provenance is verified. Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
 - Obscura (selected source project: https://github.com/typerobot/obscura) is the selected headless browser engine for agent automation. Its project README directs users to the published v0.2.8 binary release endpoint documented in docs/OBSCURA.md. The Integrations screen reads its loopback CDP status; it does not start the process or claim objective-level browser automation while the Agent browser-tool bridge is absent.
 - Telegram/Discord screens save local non-secret drafts only. WhatsApp is planned. No bot connection is made.
-- Runs displays real API capability limits. The current Agent gateway exposes no run lifecycle, approvals, cancellation or tool-status endpoints.
+- Runs displays live run history and control states only when the connected Agent exposes the PR #17 candidate endpoints. Older Agent builds are labelled as unsupported for those run controls.
 
 ## Security and data boundaries
 
