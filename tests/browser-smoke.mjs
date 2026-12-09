@@ -48,6 +48,22 @@ const transparentPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC
 await page.route("https://raw.githubusercontent.com/**", route => route.fulfill({ status: 200, contentType: "image/png", body: transparentPng }));
 await page.goto("http://127.0.0.1:4173", { waitUntil: "domcontentloaded" });
 
+async function setInputFilesWithObscura(selector, name, contents) {
+  const uploadFixture = path.join(root, "tests", name);
+  fs.writeFileSync(uploadFixture, contents);
+  const uploadSession = await page.context().newCDPSession(page);
+  try {
+    const document = await uploadSession.send("DOM.getDocument");
+    const input = await uploadSession.send("DOM.querySelector", { nodeId: document.root.nodeId, selector });
+    assert.ok(input.nodeId, "Obscura did not find file input " + selector);
+    await uploadSession.send("DOM.setFileInputFiles", { files: [uploadFixture], nodeId: input.nodeId });
+    await page.locator(selector).evaluate(node => node.dispatchEvent(new Event("change", { bubbles: true })));
+  } finally {
+    await uploadSession.detach();
+    fs.rmSync(uploadFixture, { force: true });
+  }
+}
+
 async function completeOnboarding() {
   await page.getByText("Welcome to NotX", { exact: true }).waitFor();
   await page.locator("#modal-save").click();
@@ -146,25 +162,7 @@ try {
     let stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token leaked into browser storage");
 
-    const uploadFixture = path.join(root, "tests", "research-notes.md");
-    fs.writeFileSync(uploadFixture, "Key finding: the local Agent gateway accepts chat-completion requests.");
-    const uploadSession = await page.context().newCDPSession(page);
-    try {
-      const document = await uploadSession.send("DOM.getDocument");
-      const input = await uploadSession.send("DOM.querySelector", {
-        nodeId: document.root.nodeId,
-        selector: "#chat-attachment"
-      });
-      assert.ok(input.nodeId, "Obscura did not find the chat attachment input");
-      await uploadSession.send("DOM.setFileInputFiles", {
-        files: [uploadFixture],
-        nodeId: input.nodeId
-      });
-      await page.locator("#chat-attachment").evaluate(input => input.dispatchEvent(new Event("change", { bubbles: true })));
-    } finally {
-      await uploadSession.detach();
-      fs.rmSync(uploadFixture, { force: true });
-    }
+    await setInputFilesWithObscura("#chat-attachment", "research-notes.md", "Key finding: the local Agent gateway accepts chat-completion requests.");
     await page.locator("#attachment-preview").getByText(/research-notes.md/).waitFor();
     await page.locator("#objective-input").fill("Continue with the live local Agent");
     await page.locator("#send-objective").click();
@@ -208,18 +206,10 @@ try {
     assert.equal(mockAgentPayload, lastSuccessfulPayload, "Oversized user message was sent to the Agent gateway");
     assert.equal(await page.locator("#attachment-preview").count(), 1);
     assert.equal(await page.locator("#attachment-preview").isHidden(), true);
-    await page.locator("#chat-attachment").setInputFiles({
-      name: "diagram.png",
-      mimeType: "image/png",
-      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47])
-    });
+    await setInputFilesWithObscura("#chat-attachment", "diagram.png", Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     await page.getByText(/Only plain-text files are supported here/).waitFor();
     assert.equal(await page.locator("#attachment-preview").isHidden(), true);
-    await page.locator("#chat-attachment").setInputFiles({
-      name: "too-large.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.alloc(32769, "a")
-    });
+    await setInputFilesWithObscura("#chat-attachment", "too-large.txt", Buffer.alloc(32769, "a"));
     await page.getByText("Text attachment limit is 32 KB per file.").waitFor();
     assert.equal(await page.locator("#attachment-preview").isHidden(), true);
     stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
@@ -308,11 +298,7 @@ try {
       }
     };
     await page.locator('[data-action="import-workspace"]').click();
-    await page.locator("#workspace-import-file").setInputFiles({
-      name: "notx-backup.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(backup))
-    });
+    await setInputFilesWithObscura("#workspace-import-file", "notx-backup.json", JSON.stringify(backup));
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#modal-save").click();
     await page.getByText("Restored Workspace", { exact: true }).waitFor();
@@ -333,11 +319,7 @@ try {
     await page.locator('.sidebar nav [data-route="settings"]').click();
     await page.locator('[data-settings-tab="storage"]').click();
     await page.locator('[data-action="import-workspace"]').click();
-    await page.locator("#workspace-import-file").setInputFiles({
-      name: "unsupported-version.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(badBackup))
-    });
+    await setInputFilesWithObscura("#workspace-import-file", "unsupported-version.json", JSON.stringify(badBackup));
     await page.locator("#modal-save").click();
     await page.getByText(/Unsupported NotX Web backup version/).waitFor();
     const afterRejected = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
@@ -352,11 +334,7 @@ try {
       ] }
     };
     await page.locator('[data-action="import-workspace"]').click();
-    await page.locator("#workspace-import-file").setInputFiles({
-      name: "duplicate-ids.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(duplicateBackup))
-    });
+    await setInputFilesWithObscura("#workspace-import-file", "duplicate-ids.json", JSON.stringify(duplicateBackup));
     await page.locator("#modal-save").click();
     await page.getByText(/duplicate resource IDs/).waitFor();
     const afterDuplicateRejected = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
