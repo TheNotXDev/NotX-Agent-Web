@@ -160,7 +160,24 @@ try {
         files: [uploadFixture],
         nodeId: input.nodeId
       });
-      await page.locator("#chat-attachment").dispatchEvent("change");
+      const fileInputState = await page.locator("#chat-attachment").evaluate(input => ({
+        value: input.value,
+        files: Array.from(input.files || []).map(file => ({
+          name: file.name,
+          size: file.size,
+          textMethod: typeof file.text,
+          fileReader: typeof FileReader
+        }))
+      }));
+      console.log("OBSCURA_FILE_INPUT_DIAGNOSTIC", JSON.stringify(fileInputState));
+      await page.locator("#chat-attachment").evaluate(input => input.dispatchEvent(new Event("change", { bubbles: true })));
+      await page.waitForTimeout(500);
+      const attachmentState = await page.locator("#attachment-preview").evaluate(node => ({
+        hidden: node.hidden,
+        text: node.textContent,
+        toast: document.querySelector("#toast")?.textContent || ""
+      }));
+      console.log("OBSCURA_ATTACHMENT_PREVIEW_DIAGNOSTIC", JSON.stringify(attachmentState));
     } finally {
       await uploadSession.detach();
       fs.rmSync(uploadFixture, { force: true });
