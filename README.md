@@ -37,7 +37,7 @@ Change the Agent port with `python server.py --agent-port 8765` (default 8765). 
 
 ## First-run onboarding
 
-The first visit opens a six-stage setup flow: Welcome, Model preference, Permissions, Personality, Review and Complete. Use Back/Continue to move through stages; progress and non-secret preferences are saved locally so the flow can resume after a page refresh. Skip for now dismisses the wizard for the current page session. Restart it at Settings → Storage → Restart first-run setup.
+The first visit opens a branded NotX launch screen with a single nine-second halo reveal, then a Terms & privacy gate. Setup remains locked until the user checks “I Accept”. The six-stage setup flow is Welcome, Model preference, Permissions, Personality, Review and Complete. Use Back/Continue to move through stages; progress and non-secret preferences are saved locally so the flow can resume after a page refresh. The mascot artwork remains static and reduced-motion preferences disable the halo animation. Skip for now dismisses the wizard for the current page session. Restart it at Settings → Storage → Restart first-run setup.
 
 Onboarding records a preferred provider/model ID and intended permission preferences only. It does not request API keys, connect a provider, or grant Agent permissions. Configure provider credentials in the separate NotX Agent CLI (`notx model`); the Agent runtime remains the authority for actual access and approvals. Global access defaults off. No theme chooser is included.
 
