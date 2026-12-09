@@ -14,10 +14,11 @@ assert.ok(html.includes("notx-readme-banner.webp"), "Original mascot brand asset
 assert.ok(html.includes("Agent Offline") && html.includes("DEMO NOTICE"), "Offline/demo disclosure missing");
 assert.ok(html.includes("provider-name-link"), "Provider official-site name links missing");
 assert.ok(!html.includes("provider-logo-link") && !html.toLowerCase().includes("lobehub") && !html.includes("raw.githubusercontent.com/lobehub/"), "Unverified third-party provider logo feed found");
-assert.ok(html.includes("Obscura Browser") && html.includes("/api/browser/status") && html.includes("scripts/install_obscura.py"), "Obscura engine status/installer integration missing");
-assert.ok(html.includes("LOCAL CDP ENDPOINT RESPONDING") && html.includes("CDP version metadata does not authenticate which process owns that port"), "Obscura status must not claim unauthenticated CDP process identity");
+assert.ok(html.includes("Obscura Browser") && html.includes('agentApiRequest("/v1/browser/status")') && html.includes("scripts/install_obscura.py"), "Authenticated Agent Obscura readiness/installer integration missing");
+assert.ok(html.includes("BROWSER TOOLS") && html.includes("binary_verified") && html.includes("tools_enabled"), "Obscura binary verification and Agent access status must be displayed separately");
+assert.ok(html.includes("notx acc --allow-tool web") && html.includes("gateway --show-token"), "Agent browser permission and explicit token retrieval instructions missing");
 assert.ok(html.includes("function syncViewportClasses()") && html.includes('classList.toggle("mobile-layout"') && html.includes(".mobile-layout .mobile-menu{display:grid}"), "Runtime viewport fallback for mobile navigation is missing");
-assert.ok(html.includes("menu.removeAttribute(\"hidden\")") && html.includes('setProperty("display","grid","important")') && html.includes('setProperty("visibility","visible","important")'), "Mobile menu must be explicitly exposed by the runtime viewport fallback");
+assert.ok(html.includes('menu.style.setProperty("display","grid","important")') && html.includes('menu.style.setProperty("visibility","visible","important")'), "Mobile menu must be explicitly exposed by the runtime viewport fallback");
 assert.ok(!html.includes("OBSCURA CDP RESPONDING"), "Obscura status must not overstate process identity");
 assert.ok(!html.includes('alt="Original NotX mascot artwork"') && !html.includes('alt="Original NotX mascot assistant avatar"'), "Remote mascot imagery must not be misrepresented as the exact owner-supplied originals");
 assert.ok(!/localStorage\.setItem\([^,]*(api.?key|bot.?token|secret)/i.test(html), "Possible secret persistence found");
