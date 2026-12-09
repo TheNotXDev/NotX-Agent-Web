@@ -45,3 +45,8 @@ Every control must have a real local action or an explicit disabled/unavailable 
 ## Content and honesty
 
 No fabricated metrics, testimonials, provider connection states or successful runs. Demo examples must be labelled as demo data. Provider logo/name links open the provider's official website; Configure is a separate local action. Secrets are never persisted in browser storage.
+
+
+## Launch motion
+
+The launch screen uses a single nine-second halo reveal around the static owner-provided mascot artwork. The animation is not a mascot animation and is disabled under `prefers-reduced-motion`. No looping launch animation or separate X emblem is used.
