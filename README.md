@@ -17,11 +17,11 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
        notx gateway --host 127.0.0.1 --port 8765
 
    Keep the bearer token printed by the Agent private.
-3. Install the pinned Obscura browser engine when browser automation is required:
+3. (Optional) Install the pinned Obscura browser engine for local CDP diagnostics and future Agent browser-tool integration:
 
        python scripts/install_obscura.py
 
-   The installer selects the matching supported OS/CPU archive, verifies its SHA-256 and installs under `~/.notx/engines/obscura/0.2.8` (or the Windows home directory). It does not start the browser. Android/Termux is intentionally rejected because v0.2.8 publishes no Android archive.
+   The current NotX Agent API still has no browser-tool dispatch endpoint, so this installation does not yet let objectives navigate pages. It selects the supported OS/CPU archive, verifies SHA-256, installs under `~/.notx/engines/obscura/0.2.8` (or the Windows home directory), and never starts the browser automatically. Android/Termux is intentionally rejected because v0.2.8 publishes no Android archive.
 4. Start Obscura manually in another terminal using the absolute command printed by the installer, for example:
 
        ~/.notx/engines/obscura/0.2.8/obscura serve --port 9222
