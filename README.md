@@ -76,12 +76,14 @@ The local prototype stores projects, conversations, notes, model metadata and te
 - docs/BACKEND_API_CONTRACT.md
 - docs/ASSET_PROVENANCE.md
 - docs/OBSCURA.md
+- docs/ACCEPTANCE_CHECKLIST.md
 - VERIFICATION.md
 
 ## Checks
 
     node tests/static-check.mjs
-    python -m unittest discover -s tests -p "test_server.py" -v
+    python -m unittest discover -s tests -p "test_*.py" -v
+    python scripts/install_obscura.py --help
     sh -n start.sh
     sh start.sh --help
     npm install --no-save playwright-core
@@ -93,4 +95,4 @@ GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifie
 
 ## Asset and licensing notes
 
-The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The currently referenced banner is the original asset from the separate NotX Agent repository. AI provider marks remain the property of their respective owners. Provider marks are text-only until official logo provenance is verified; no third-party provider-logo feed is used.
+The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The current launch banner URL points to the separate NotX Agent repository and has not been proven byte-identical to the originals in the Web Project Pack; the original local mascot assets are inventoried in docs/ASSET_PROVENANCE.md but not yet bundled into this repository. AI provider marks remain the property of their respective owners. Provider marks are text-only until official logo provenance is verified; no third-party provider-logo feed is used.
