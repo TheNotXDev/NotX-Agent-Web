@@ -230,7 +230,7 @@ try {
     await page.locator("#model-id").fill("gpt-4.1-mini");
     await page.locator("#model-label").fill("QA model");
     await page.locator("#base-url").fill("https://api.openai.com/v1?api_key=embedded-secret");
-    await page.locator("#api-key").fill("sk-test-must-not-persist");
+    assert.equal(await page.locator("#api-key").count(), 0, "Provider forms must not collect credentials without a secure Agent endpoint");
     await page.locator("#modal-save").click();
     await page.getByText(/Base URL must be an HTTP\(S\) endpoint without embedded credentials/).waitFor();
     assert.ok(await page.locator("#modal-backdrop").evaluate(el => el.classList.contains("open")));
@@ -395,9 +395,10 @@ try {
     await page.locator('.sidebar nav [data-route="settings"]').click();
     assert.ok(!(await page.locator("#sidebar").evaluate(el => el.classList.contains("open"))));
     await page.locator('[data-settings-tab="permissions"]').click();
-    await page.locator('[data-permission="web"]').check();
+    assert.equal(await page.locator("[data-permission]").count(), 0, "Settings must not imply browser preferences control runtime permissions");
+    await page.getByText(/These values are local onboarding preferences only/).waitFor();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}"));
-    assert.equal(saved.permissions.web, true);
+    assert.equal(saved.permissions.web, true, "Requested onboarding defaults should remain saved without claiming enforcement");
     assert.equal(await page.locator('[data-settings-tab="theme"]').count(), 0);
     const overflow = await page.evaluate(() => ({
       width: document.documentElement.scrollWidth,
