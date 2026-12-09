@@ -610,7 +610,9 @@ function importWorkspace(){
    const restored=normalizeImportedWorkspace(raw);
    if(!confirm("Replace the current local workspace with "+restored.projects.length+" project(s), "+restored.conversations.length+" conversation(s), and "+restored.notes.length+" note(s)?"))return;
    const previousState=state;
+   const acceptedTerms=state.termsAccepted===true;
    state=Object.assign(structuredClone(initial),restored);
+   state.termsAccepted=acceptedTerms;
    if(!saveState()){state=previousState;render();toast("Restore failed because browser storage could not save the backup. Existing data was kept.");return}
    clearPendingAttachment();onboardingActive=false;onboardingDismissed=true;closeModal();go("overview");
    toast("Workspace backup restored. Secret fields were not imported.");
