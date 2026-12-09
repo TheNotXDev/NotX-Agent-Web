@@ -254,8 +254,8 @@ try {
     await page.locator('.sidebar nav [data-route="overview"]').click();
     await page.getByText("Chat endpoint connected", { exact: true }).waitFor();
     await page.locator('.sidebar nav [data-route="runs"]').click();
-    await page.getByText("Run lifecycle API", { exact: true }).waitFor();
-    await page.getByText("Not exposed", { exact: true }).first().waitFor();
+    await page.getByText("Objective run history", { exact: true }).waitFor();
+    await page.getByText("Global Emergency STOP", { exact: true }).waitFor();
     await page.locator('.sidebar nav [data-route="chat"]').click();
     assert.match(mockAgentPayload.objective, /Continue with the live local Agent/);
     for (let i = 0; i < 21; i++) {
@@ -266,7 +266,7 @@ try {
       await page.locator("#objective-input").fill(marker);
       await page.locator("#send-objective").click();
       await responsePromise;
-      assert.equal(mockAgentPayload.messages.at(-1).content, marker, "The local Agent bridge received the wrong history-turn content");
+      assert.equal(mockAgentPayload.objective, marker, "The local Agent bridge received the wrong objective text");
       await page.waitForFunction(expected => {
         const state = JSON.parse(localStorage.getItem("notx-web-workspace-v1") || "{}");
         const conversation = (state.conversations || []).find(c => c.id === state.activeConversation);
@@ -276,8 +276,8 @@ try {
           messages[userIndex + 1]?.text === "Live local Agent response";
       }, marker);
     }
-    assert.equal(mockAgentPayload.messages.length, 40, "Web chat must respect the Agent gateway's 40-message request limit");
-    assert.equal(mockAgentPayload.messages.at(-1).content, "History turn 20");
+    assert.equal(mockAgentPayload.objective, "History turn 20");
+    assert.equal(mockAgentPayload.conversation_id, mockConversationId, "The Agent conversation ID was not reused for follow-up turns");
     const lastSuccessfulPayload = mockAgentPayload;
     await page.locator("#objective-input").fill("x".repeat(50001));
     await page.locator("#send-objective").click();
