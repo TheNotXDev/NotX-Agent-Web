@@ -195,30 +195,59 @@ class Handler(BaseHTTPRequestHandler):
             )
         self._send(200, data, content_type, content_security_policy=csp)
 
-    def do_GET(self) -> None:
-        if not self._local_origin_allowed():
-            return
-        path = urlsplit(self.path).path
-        if path == "/api/agent/health":
-            self._agent_request("GET", "/health")
-        elif path == "/api/browser/status":
-            self._obscura_status()
-        elif path.startswith("/api/"):
-            self._send_json(404, {"error": "not_found"})
-        else:
-            self._serve_static()
-
-    def do_POST(self) -> None:
-        if not self._local_origin_allowed():
-            return
-        if urlsplit(self.path).path != "/api/agent/v1/chat/completions":
-            self._send_json(404, {"error": "not_found"})
-            return
+    def _valid_agent_authorization(self) -> str | None:
         authorization = self.headers.get("Authorization", "")
         bearer = authorization[7:] if authorization.startswith("Bearer ") else ""
         if (not bearer or len(bearer) > 512
                 or any(ord(ch) < 33 or ord(ch) > 126 for ch in bearer)):
             self._send_json(401, {"error": "agent_token_required"})
+            return None
+        return authorization
+
+    def do_GET(self) -> None:
+        if not self._local_origin_allowed():
+            return
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        if path == "/api/agent/health":
+            self._agent_request("GET", "/health")
+        elif path == "/api/browser/status":
+            self._obscura_status()
+        elif path == "/api/agent/v1/conversations" or (
+            path.startswith("/api/agent/v1/conversations/") and
+            "/" not in path.removeprefix("/api/agent/v1/conversations/").strip("/")
+        ):
+            authorization = self._valid_agent_authorization()
+            if authorization:
+                self._agent_request("GET", path.removeprefix("/api/agent") + (("?" + parsed.query) if parsed.query else ""),
+                                    headers={"Authorization": authorization, "Accept": "application/json"})
+        elif path.startswith("/api/"):
+            self._send_json(404, {"error": "not_found"})
+        else:
+            self._serve_static()
+
+    def do_DELETE(self) -> None:
+        if not self._local_origin_allowed():
+            return
+        path = urlsplit(self.path).path
+        prefix = "/api/agent/v1/conversations/"
+        if not path.startswith(prefix) or not path[len(prefix):] or "/" in path[len(prefix):]:
+            self._send_json(404, {"error": "not_found"})
+            return
+        authorization = self._valid_agent_authorization()
+        if authorization:
+            self._agent_request("DELETE", path.removeprefix("/api/agent"),
+                                headers={"Authorization": authorization, "Accept": "application/json"})
+
+    def do_POST(self) -> None:
+        if not self._local_origin_allowed():
+            return
+        api_path = urlsplit(self.path).path
+        if api_path not in ("/api/agent/v1/chat/completions", "/api/agent/v1/conversations"):
+            self._send_json(404, {"error": "not_found"})
+            return
+        authorization = self._valid_agent_authorization()
+        if authorization is None:
             return
         if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
             self._send_json(415, {"error": "application_json_required"})
@@ -243,10 +272,17 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError):
             self._send_json(400, {"error": "invalid_json"})
             return
-        if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
-            self._send_json(400, {"error": "messages_array_required"})
-            return
-        self._agent_request("POST", "/v1/chat/completions", body=body, headers={
+        if api_path == "/api/agent/v1/chat/completions":
+            if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+                self._send_json(400, {"error": "messages_array_required"})
+                return
+            upstream_path = "/v1/chat/completions"
+        else:
+            if not isinstance(payload, dict) or set(payload) - {"title", "project_id"}:
+                self._send_json(400, {"error": "invalid_conversation"})
+                return
+            upstream_path = "/v1/conversations"
+        self._agent_request("POST", upstream_path, body=body, headers={
             "Authorization": authorization, "Content-Type": "application/json",
             "Accept": "application/json", "Content-Length": str(len(body)),
         })
