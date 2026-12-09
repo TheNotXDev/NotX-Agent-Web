@@ -346,7 +346,7 @@ function importWorkspace(){
   }catch(error){toast(error.message||"Could not restore this workspace backup.")}
  });
 }
-function deleteAllData(){if(!confirm("Permanently delete all NotX Web prototype data stored in this browser?"))return;try{localStorage.removeItem(STORE_KEY)}catch(e){toast("Browser storage is unavailable; stored data may remain.")}state=structuredClone(initial);render();toast("Local prototype data cleared from the current app session.")}
+function deleteAllData(){if(!confirm("Permanently delete all NotX Web prototype data stored in this browser?"))return;try{localStorage.removeItem(STORE_KEY)}catch(e){toast("Browser storage is unavailable; stored data may remain.")}state=structuredClone(initial);launchScreen.hidden=false;appShell.classList.add("launch-hidden");render();toast("Local prototype data cleared from the current app session.")}
 function openDrawer(){$("#sidebar").classList.add("open");$("#scrim").classList.add("open");$("#mobile-menu").setAttribute("aria-expanded","true");$("#mobile-menu").setAttribute("aria-label","Close navigation")}
 function closeDrawer(){$("#sidebar").classList.remove("open");$("#scrim").classList.remove("open");$("#mobile-menu").setAttribute("aria-expanded","false");$("#mobile-menu").setAttribute("aria-label","Open navigation")}
 const launchScreen=$("#launch-screen"),appShell=document.querySelector(".app");
