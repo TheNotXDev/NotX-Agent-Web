@@ -201,3 +201,27 @@ A slice advances only when all three reviews pass. Environmental or unavailable 
 - The local Web bridge may inspect only the loopback Obscura `/json/version` endpoint. It must not silently start the browser or expose its CDP control port to LAN/public interfaces.
 - This diagnostic does not equal objective-level browser automation. The inspected Agent `main` gateway still has no browser-tool/MCP dispatch endpoint; do not claim the Agent can navigate pages until that backend contract and its permission/approval path are implemented and tested.
 - Obscura compatibility is an independent implementation and may differ from Chromium on long-tail CSS and browser APIs. Preserve failing acceptance cases as blockers; do not fall back to Chromium to make CI green.
+
+
+## 11. Current implementation status — 2026-12-09
+
+### Completed and CI-verified on the working branch
+
+- Standalone HTML/CSS/JavaScript frontend with the local Python bridge and Windows, macOS, Linux launchers.
+- Responsive workspace shell, overview, objective chat, project and knowledge CRUD, local search, import/export and delete flows.
+- First-run launch screen, single nine-second reduced-motion-aware halo reveal, Terms & privacy gate, and six-stage onboarding.
+- Obscura v0.2.8 CDP smoke suite; no Chromium binary is installed or launched.
+- Provider catalogue with official-site links and non-secret metadata forms; no API-key or bot-token fields in the Web UI.
+- Telegram/Discord non-secret configuration drafts; WhatsApp and live adapters remain clearly unavailable.
+- Honest runtime, Runs, permission and storage disclosures; provider URLs and local bridge boundaries validated.
+- Cross-platform bridge/launcher CI on Ubuntu, Windows and macOS.
+
+### Not complete / external dependencies
+
+- The current NotX Agent `main` gateway has only health and authenticated chat-completions routes. Objective execution, registered tool dispatch, Obscura tool invocation, run lifecycle/events, approvals, cancellation and Emergency Stop acknowledgement require Agent-side APIs. The Agent repository remains untouched under the separate-repository constraint.
+- End-to-end encrypted and durable local conversation storage is not implemented. Browser localStorage and exported JSON are plaintext; this prototype must not be presented as a secure vault.
+- Real provider verification, secure credential management, Telegram/Discord/WhatsApp live adapters, and multi-device/offline checkpoint synchronisation are not implemented.
+- The Web repository still starts through `python server.py` / `start.sh` / `start.bat`; the requested unified `notx start` entry point needs a coordinated Agent CLI change and is not available in the current Agent CLI.
+- Owner-provided mascot portrait and embedded pose candidates have not yet been imported as verified local repository assets; the existing banner is still loaded from the separate Agent repository. Official provider logo assets remain omitted pending provenance verification.
+- Obscura CI verifies Linux x86_64 only. Physical Android/Termux and native Obscura runtime acceptance on Windows/macOS remain unverified; the v0.2.8 release does not publish an Android/Termux archive.
+- No pull request has been opened and `main` remains untouched. Do not mark this project production-complete until the above dependencies and manual platform checks are resolved.
