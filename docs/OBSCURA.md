@@ -1,5 +1,9 @@
 # Obscura browser engine
 
+## Selected source project
+
+The owner-selected source project is [typerobot/obscura](https://github.com/typerobot/obscura). Its README points to the published binary releases at [h4ckf0r0day/obscura](https://github.com/h4ckf0r0day/obscura/releases); that is the documented distribution endpoint currently used for the pinned v0.2.8 archives below. Keep this source/distribution distinction explicit. Do not silently substitute a different browser engine or change the selected Obscura project.
+
 ## Role in NotX
 
 Obscura is the selected **agent-side headless browser engine** for NotX automation. It is separate from the browser a person uses to open NotX Web. NotX Web remains a normal local web application and must continue to open in ordinary supported desktop and mobile browsers.
