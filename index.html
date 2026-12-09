@@ -358,6 +358,154 @@ function bindView(){$("#obscura-refresh")?.addEventListener("click",updateBrowse
 function bindNoteActions(){view.querySelectorAll("[data-open-note]").forEach(b=>b.onclick=()=>promptNote(state.notes.find(n=>n.id===b.dataset.openNote)));view.querySelectorAll("[data-delete-note]").forEach(b=>b.onclick=()=>deleteNote(b.dataset.deleteNote))}
 function action(name){if(name==="new-objective")newConversation();if(name==="new-project")promptProject();if(name==="new-note")promptNote();if(name==="import-note")openModal("Import plain text","The file is read locally in this browser only. It is not sent to NotX Agent in demo mode.",'<div class="form-group"><label for="note-file">Text file</label><input id="note-file" type="file" accept=".txt,.md,text/plain"></div>',"Import",async()=>{const f=$("#note-file").files[0];if(!f){toast("Choose a text file.");return}if(f.size>500000){toast("File is larger than the 500 KB demo limit.");return}const body=await f.text();state.notes.unshift({id:"n-"+Date.now(),title:f.name,body,updatedAt:Date.now(),projectId:state.activeProject});saveState();closeModal();render();toast("Imported into local browser notes.")});if(name==="custom-provider")promptProvider({id:"custom",name:"Custom provider"});if(name==="attach-file")$("#chat-attachment")?.click();if(name==="delete-conversation")deleteActiveConversation();if(name==="export")exportData();if(name==="import-workspace")importWorkspace();if(name==="delete-data")deleteAllData();if(name==="restart-onboarding")startOnboarding();if(name==="save-personality"){state.personality=$("#personality").value;saveState();toast("Local preference saved.")}}
 
+async function agentApiRequest(path,method="GET",payload=null){
+ if(!agentToken)throw new Error("Connect the local NotX Agent first.");
+ const headers={"Authorization":"Bearer "+agentToken,"Accept":"application/json"};
+ const options={method,headers,cache:"no-store"};
+ if(payload!==null){headers["Content-Type"]="application/json";options.body=JSON.stringify(payload)}
+ return fetch("/api/agent"+path,options);
+}
+function runStatusLabel(status){
+ return ({queued:"Queued",running:"Running",awaiting_approval:"Waiting for approval",cancellation_requested:"Cancellation requested",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted"})[status]||String(status||"Unknown");
+}
+function runStatusText(run){
+ const status=run?.status;
+ if(status==="queued")return "NotX Agent accepted this objective and placed it in the run queue.";
+ if(status==="running")return "NotX Agent is executing this objective using its configured runtime and permission policy.";
+ if(status==="awaiting_approval")return "NotX is waiting for your decision before a protected action can proceed.";
+ if(status==="cancellation_requested")return "Cancellation was requested. The Agent will stop at its next cooperative cancellation check.";
+ if(status==="completed")return "Objective completed.";
+ if(status==="cancelled")return "Objective cancelled. No success is claimed.";
+ if(status==="interrupted")return "Objective interrupted. Check the Agent before resubmitting.";
+ return "Objective failed ("+(run?.error_code||"objective_unavailable")+"). No successful result was recorded.";
+}
+function renderRunEntry(run,details,approvals){
+ const status=runStatusLabel(run.status);
+ const events=Array.isArray(details?.events)?details.events:[];
+ const steps=Array.isArray(details?.tool_steps)?details.tool_steps:[];
+ const approvalMarkup=(approvals||[]).map(a=>'<div class="approval-item"><small>'+esc(a.risk)+' risk approval</small><p>'+esc(a.action||a.prompt||"Protected action requested")+'</p><div class="actions"><button class="btn primary" data-approval-id="'+esc(a.id)+'" data-approval-decision="approve">Approve</button><button class="btn danger" data-approval-id="'+esc(a.id)+'" data-approval-decision="deny">Deny</button></div></div>').join("");
+ const eventMarkup=events.slice(-8).map(e=>'<div class="run-tool"><span>'+esc(e.event_type)+'</span><b>'+esc(e.detail?.status||e.detail?.tool||"recorded")+'</b></div>').join("");
+ const stepMarkup=steps.map(t=>'<div class="run-tool"><span>'+esc(t.tool)+'</span><b>'+esc(t.status)+'</b></div>').join("");
+ const active=!["completed","failed","cancelled","interrupted"].includes(run.status);
+ return '<article class="surface run-entry"><div class="run-state-line"><strong>'+esc(run.title||"Objective")+'</strong><span class="tag">'+esc(status)+'</span></div><p>'+esc(run.objective||"")+'</p><small class="hint">Run '+esc(run.id)+' · '+esc(run.created_at||"")+'</small>'+(stepMarkup?'<div class="run-tools">'+stepMarkup+'</div>':"")+(eventMarkup?'<details class="run-events"><summary>Recent events ('+events.length+')</summary><div class="run-tools">'+eventMarkup+'</div></details>':"")+(approvalMarkup?'<div class="approval-list"><strong>Approval required</strong>'+approvalMarkup+'</div>':"")+(active?'<button class="btn danger" data-cancel-run="'+esc(run.id)+'">Cancel objective</button>':"")+'</article>';
+}
+async function loadRuns(){
+ const root=$("#live-runs"),stopState=$("#global-stop-state");
+ if(!root)return;
+ if(!agentToken){root.innerHTML='<div class="empty"><h3>Agent not connected</h3><p>Connect your local NotX Agent to load persisted run history and controls.</p><button class="btn" id="runs-connect">Connect Agent</button></div>';$("#runs-connect")?.addEventListener("click",openAgentConnection);if(stopState)stopState.textContent="Unavailable";return}
+ root.innerHTML='<div class="empty"><h3>Loading live runs…</h3><p>Reading the local Agent run journal.</p></div>';
+ try{
+  const response=await agentApiRequest("/v1/runs?project_id="+encodeURIComponent(state.activeProject)+"&limit=50");
+  const data=await response.json().catch(()=>({}));
+  if(response.status===404){root.innerHTML='<div class="empty"><h3>Run API not available in this Agent build</h3><p>This gateway supports the older conversation/chat contract only. Update NotX Agent to the reviewed Web API build to enable persistent runs, approvals and cancellation.</p></div>';if(stopState)stopState.textContent="Not exposed";return}
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  const rows=Array.isArray(data.runs)?data.runs:[];
+  const details=await Promise.all(rows.slice(0,30).map(async run=>{
+   try{
+    const [detailResponse,approvalResponse]=await Promise.all([
+     agentApiRequest("/v1/runs/"+encodeURIComponent(run.id)),
+     agentApiRequest("/v1/approvals?run_id="+encodeURIComponent(run.id))
+    ]);
+    const detail=detailResponse.ok?await detailResponse.json():{};
+    const approval=approvalResponse.ok?await approvalResponse.json():{};
+    return {run:detail.run||run,details:detail.run||{},approvals:Array.isArray(approval.approvals)?approval.approvals:[]};
+   }catch(e){return {run,details:{},approvals:[]}}
+  }));
+  if(!root.isConnected||route!=="runs")return;
+  root.innerHTML=details.length?details.map(x=>renderRunEntry(x.run,x.details,x.approvals)).join(""):'<div class="empty"><h3>No Agent runs yet</h3><p>Submit an objective from the Objectives workspace.</p></div>';
+  const stopResponse=await agentApiRequest("/v1/emergency-stop");
+  const stopData=await stopResponse.json().catch(()=>({}));
+  if(stopState)stopState.textContent=stopResponse.ok?(stopData.stopped?"ACTIVE · Agent stopped":"Inactive · Agent running"):"Unavailable";
+  bindRunActions(root);
+ }catch(error){
+  if(root.isConnected)root.innerHTML='<div class="empty"><h3>Run history unavailable</h3><p>'+esc(error?.message||"Could not query the Agent run API.")+'</p></div>';
+  if(stopState)stopState.textContent="Unavailable";
+ }
+}
+function bindRunActions(root){
+ root.querySelectorAll("[data-cancel-run]").forEach(button=>button.addEventListener("click",()=>cancelObjectiveRun(button.dataset.cancelRun)));
+ root.querySelectorAll("[data-approval-id]").forEach(button=>button.addEventListener("click",()=>decideRunApproval(button.dataset.approvalId,button.dataset.approvalDecision)));
+}
+async function cancelObjectiveRun(runId){
+ try{
+  const response=await agentApiRequest("/v1/runs/"+encodeURIComponent(runId)+"/cancel","POST",{});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  toast(data.cancellation_requested?"Cancellation accepted. The Agent will stop at its next safe checkpoint.":"This objective is already terminal.");
+  if(route==="runs")loadRuns();
+ }catch(error){toast("Could not cancel objective: "+(error?.message||"Agent API unavailable"))}
+}
+async function decideRunApproval(approvalId,decision){
+ try{
+  const response=await agentApiRequest("/v1/approvals/"+encodeURIComponent(approvalId),"POST",{decision});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  toast(decision==="approve"?"Approval submitted to NotX Agent.":"Action denied.");
+  if(route==="runs")loadRuns();
+  for(const [runId] of runSnapshots)void monitorRun(runId);
+ }catch(error){toast("Approval could not be submitted: "+(error?.message||"Agent API unavailable"))}
+}
+async function activateEmergencyStop(){
+ if(!agentToken){toast("Connect NotX Agent first.");return}
+ if(!confirm("Activate the persistent NotX Emergency STOP? All current objectives will be interrupted and new tool actions blocked until the operator resumes NotX from its CLI."))return;
+ try{
+  const response=await agentApiRequest("/v1/emergency-stop","POST",{});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||data.latched!==true)throw new Error(data.error||"Agent did not confirm the STOP latch.");
+  toast("Emergency STOP latch confirmed by NotX Agent. Resume only from the Agent CLI.");
+  if(route==="runs")loadRuns();
+ }catch(error){toast("Emergency STOP request failed: "+(error?.message||"Agent API unavailable"))}
+}
+async function monitorRun(runId,conversationId,pendingId){
+ if(pollingRuns.has(runId))return;
+ pollingRuns.add(runId);
+ try{
+  for(let attempt=0;attempt<600;attempt++){
+   if(!agentToken)break;
+   const response=await agentApiRequest("/v1/runs/"+encodeURIComponent(runId));
+   const data=await response.json().catch(()=>({}));
+   if(response.status===404)break;
+   if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+   const run=data.run||{};
+   const approvalsResponse=run.status==="awaiting_approval"?await agentApiRequest("/v1/approvals?run_id="+encodeURIComponent(runId)):null;
+   const approvalsData=approvalsResponse?await approvalsResponse.json().catch(()=>({})):{};
+   const approvals=Array.isArray(approvalsData.approvals)?approvalsData.approvals:[];
+   const snapshot={run,details:run,approvals};
+   runSnapshots.set(runId,snapshot);
+   const conversation=state.conversations.find(item=>item.id===conversationId)||state.conversations.find(item=>item.agentConversationId===run.conversation_id);
+   if(conversation){
+    let pending=conversation.messages.find(item=>item.id===pendingId)||conversation.messages.find(item=>item.runId===runId);
+    if(!pending){
+     pending={id:"resume-"+runId,role:"agent",pending:true,runId,time:Date.now(),text:"Reconnected to an existing Agent run."};
+     conversation.messages.push(pending);
+    }
+    pending.runId=runId;
+    pending.runStatus=run.status;
+    pending.toolSteps=Array.isArray(run.tool_steps)?run.tool_steps:[];
+    pending.approvals=approvals;
+    pending.text=runStatusText(run);
+    const terminal=["completed","failed","cancelled","interrupted"].includes(run.status);
+    if(terminal){
+     pending.pending=false;
+     pending.approvals=[];
+     if(run.status==="completed"&&typeof run.result==="string"&&run.result.trim())pending.text=run.result;
+     if(run.status!=="completed"&&run.error_code)pending.text=runStatusText(run)+" ("+run.error_code+").";
+     delete conversation.activeRunId;
+     conversation.preview=pending.text.slice(0,90);
+    }
+    saveState();
+    if(route==="chat"&&activeConversation()?.id===conversation.id)render();
+   }
+   if(route==="runs")loadRuns();
+   if(["completed","failed","cancelled","interrupted"].includes(run.status))break;
+   await new Promise(resolve=>setTimeout(resolve,900));
+  }
+ }catch(error){
+  const conversation=state.conversations.find(item=>item.id===conversationId);
+  const pending=conversation?.messages.find(item=>item.id===pendingId||item.runId===runId);
+  if(pending){pending.text="Run status polling was interrupted. Open Runs to check the persisted Agent status.";pending.pending=false;saveState();if(route==="chat")render()}
+ }finally{pollingRuns.delete(runId)}
+}
 async function sendObjective(){
  const input=$("#objective-input"),typed=input?.value.trim();
  const attachment=pendingAttachment;
@@ -365,48 +513,72 @@ async function sendObjective(){
  if(!text){toast("Describe the outcome first or attach a supported text file.");return}
  const submittedText=attachment?text+"\n\n[Attached text file: "+attachment.name+"]\n"+attachment.content:text;
  if(submittedText.length>50000){toast("The submitted message exceeds the Agent's 50,000-character limit. Shorten the text or reduce the attachment content.");return}
- let c=activeConversation();
- if(!c){c={id:"c-"+Date.now(),title:text.slice(0,48),messages:[],createdAt:Date.now(),projectId:state.activeProject,preview:""};state.conversations.unshift(c);state.activeConversation=c.id}
- if(!c.messages.length)c.title=text.slice(0,48);
- c.messages.push({role:"user",text:submittedText,attachments:attachment?[{name:attachment.name,size:attachment.size}]:[],time:Date.now()});c.preview=text.slice(0,90);
+ let conversation=activeConversation();
+ if(!conversation){conversation={id:"c-"+Date.now(),title:text.slice(0,48),messages:[],createdAt:Date.now(),projectId:state.activeProject,preview:""};state.conversations.unshift(conversation);state.activeConversation=conversation.id}
+ if(!conversation.messages.length)conversation.title=text.slice(0,48);
+ conversation.messages.push({role:"user",text:submittedText,attachments:attachment?[{name:attachment.name,size:attachment.size}]:[],time:Date.now()});
+ conversation.preview=text.slice(0,90);
  clearPendingAttachment();
  if(!agentToken){
-  c.messages.push({role:"agent",demo:true,text:"DEMO NOTICE — NotX Agent is not connected. This objective and its supported text-file content are saved locally in this browser only; no model request or tool execution occurred. Connect the local gateway to receive a real Agent response.",time:Date.now()});
-  saveState();render();const box=$("#messages");if(box)box.scrollTop=box.scrollHeight;return;
+  conversation.messages.push({role:"agent",demo:true,text:"DEMO NOTICE — NotX Agent is not connected. This objective and its supported text-file content are saved locally in this browser only; no model request or tool execution occurred. Connect the local gateway to submit a real Agent objective.",time:Date.now()});
+  saveState();render();return;
  }
  const pendingId="pending-"+Date.now();
- c.messages.push({id:pendingId,role:"agent",pending:true,text:"Sending objective to the local NotX Agent…",time:Date.now()});
+ const pending={id:pendingId,role:"agent",pending:true,text:"Submitting objective to the local NotX Agent…",time:Date.now()};
+ conversation.messages.push(pending);
  saveState();render();
- const sendButton=$("#send-objective");if(sendButton){sendButton.disabled=true;sendButton.textContent="Working…"}
+ let response=null,data={},answer="";
  try{
-  let response=await fetch("/api/agent/v1/objectives",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+agentToken},body:JSON.stringify({objective:submittedText,project_id:state.activeProject,conversation_id:c.agentConversationId||null})});
-  let data=await response.json().catch(()=>({}));
-  let answer="";
+  response=await agentApiRequest("/v1/runs","POST",{
+   objective:submittedText,project_id:state.activeProject,
+   conversation_id:conversation.agentConversationId||null
+  });
+  data=await response.json().catch(()=>({}));
   if(response.status===404){
-   const messages=c.messages.filter(m=>!m.demo&&!m.pending&&(m.role==="user"||m.role==="agent")).map(m=>({role:m.role==="agent"?"assistant":"user",content:m.text})).slice(-40);
-   response=await fetch("/api/agent/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+agentToken},body:JSON.stringify({messages})});
+   // Backward compatibility: first use the earlier synchronous objective API.
+   response=await agentApiRequest("/v1/objectives","POST",{
+    objective:submittedText,project_id:state.activeProject,
+    conversation_id:conversation.agentConversationId||null
+   });
    data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(data.error||("Gateway returned HTTP "+response.status));
-   answer=data?.choices?.[0]?.message?.content||"";
-   c.legacyChat=true;
-  }else{
-   if(!response.ok)throw new Error(data.error||("Gateway returned HTTP "+response.status));
-   answer=data?.answer||"";
-   if(typeof data.conversation_id==="string")c.agentConversationId=data.conversation_id;
-   c.legacyChat=false;
+   if(response.status===404){
+    const messages=conversation.messages.filter(m=>!m.demo&&!m.pending&&(m.role==="user"||m.role==="agent")).map(m=>({role:m.role==="agent"?"assistant":"user",content:m.text})).slice(-40);
+    response=await fetch("/api/agent/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+agentToken},body:JSON.stringify({messages})});
+    data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||("Gateway returned HTTP "+response.status));
+    answer=data?.choices?.[0]?.message?.content||"";
+    conversation.legacyChat=true;
+   }else{
+    if(!response.ok)throw new Error(data.error||("Gateway returned HTTP "+response.status));
+    answer=data?.answer||"";
+    if(typeof data.conversation_id==="string")conversation.agentConversationId=data.conversation_id;
+    conversation.legacyChat=false;
+   }
+   if(typeof answer!=="string"||!answer.trim())throw new Error("Agent returned an empty response.");
+   pending.pending=false;pending.text=answer.trim();pending.demo=false;
+   agentAuthenticated=true;agentGatewayReachable=true;
+   saveState();render();return;
   }
-  if(typeof answer!=="string"||!answer.trim())throw new Error("Agent returned an empty response.");
-  const index=c.messages.findIndex(m=>m.id===pendingId);
-  if(index>=0)c.messages[index]={role:"agent",text:answer.trim(),time:Date.now()};
+  if(!response.ok)throw new Error(data.error||("Gateway returned HTTP "+response.status));
+  const run=data.run||{};
+  if(typeof run.id!=="string"||typeof run.conversation_id!=="string")throw new Error("Agent returned an invalid run resource.");
+  conversation.agentConversationId=run.conversation_id;
+  conversation.activeRunId=run.id;
+  pending.runId=run.id;
+  pending.runStatus=run.status||"queued";
+  pending.text="Objective queued. Connecting to the live Agent run journal…";
   agentAuthenticated=true;agentGatewayReachable=true;
+  saveState();render();
+  void monitorRun(run.id,conversation.id,pendingId);
  }catch(error){
-  const index=c.messages.findIndex(m=>m.id===pendingId);
-  const message=error?.message||"Unknown connection error";
-  if(index>=0)c.messages[index]={role:"agent",demo:true,text:"LOCAL AGENT REQUEST FAILED — "+message+" Check that the gateway is running, the token is correct, a provider/model is configured, and NotX is not emergency-stopped.",time:Date.now()};
+  pending.pending=false;pending.demo=true;
+  pending.text="LOCAL AGENT REQUEST FAILED — "+(error?.message||"Unknown connection error")+". Check the gateway, bearer token, configured provider and Emergency STOP state.";
+  saveState();render();
+ }finally{
+  const button=$("#send-objective");
+  if(button){button.disabled=false;button.textContent="Submit objective ↗"}
  }
- saveState();render();const box=$("#messages");if(box)box.scrollTop=box.scrollHeight;
 }
-
 function deleteProject(id){if(state.projects.length===1){toast("Keep at least one workspace.");return}if(!confirm("Delete this project and its local conversations and knowledge notes?"))return;state.projects=state.projects.filter(p=>p.id!==id);state.conversations=state.conversations.filter(c=>c.projectId!==id);state.notes=state.notes.filter(n=>n.projectId!==id);if(state.activeProject===id){state.activeProject=state.projects[0].id;state.activeConversation=state.conversations.find(c=>c.projectId===state.activeProject)?.id||null}saveState();render()}
 function deleteNote(id){if(!confirm("Delete this local knowledge note?"))return;state.notes=state.notes.filter(n=>n.id!==id);saveState();render()}
 function exportData(){const backup={format:"notx-web-workspace",version:1,exportedAt:new Date().toISOString(),workspace:state};const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="notx-web-local-export.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
