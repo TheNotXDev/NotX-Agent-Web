@@ -5,6 +5,8 @@ import argparse
 import http.client
 import json
 import mimetypes
+import os
+import shlex
 import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,9 +63,29 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _find_obscura_executable(self) -> Path | None:
+        """Find an explicitly installed Obscura binary without downloading or executing it."""
+        executable_name = "obscura.exe" if os.name == "nt" else "obscura"
+        configured = os.environ.get("NOTX_OBSCURA_PATH", "").strip()
+        candidates = [Path(configured).expanduser()] if configured else []
+        installed_root = Path.home() / ".notx" / "engines" / "obscura" / "0.2.8"
+        if installed_root.is_dir():
+            candidates.extend(installed_root.rglob(executable_name))
+        on_path = shutil.which("obscura")
+        if on_path:
+            candidates.append(Path(on_path))
+        for candidate in candidates:
+            try:
+                resolved = candidate.resolve(strict=True)
+                if resolved.is_file():
+                    return resolved
+            except OSError:
+                continue
+        return None
+
     def _obscura_status(self) -> None:
         """Read the local Obscura CDP version endpoint; never launches or controls a browser."""
-        executable = shutil.which("obscura")
+        executable = self._find_obscura_executable()
         running = False
         version = None
         reported_browser = None
@@ -97,7 +119,14 @@ class Handler(BaseHTTPRequestHandler):
             "version": version,
             "reported_browser": reported_browser,
             "endpoint": f"http://127.0.0.1:{self.server.browser_port}",
-            "start_command": f"obscura serve --port {self.server.browser_port}",
+            "binary_path": str(executable) if executable else None,
+            "start_command": (
+                f'& "{executable}" serve --port {self.server.browser_port}'
+                if executable and os.name == "nt"
+                else f"{shlex.quote(str(executable))} serve --port {self.server.browser_port}"
+                if executable
+                else f"obscura serve --port {self.server.browser_port}"
+            ),
         })
 
     def _agent_request(self, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> None:
