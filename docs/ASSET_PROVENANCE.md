@@ -41,3 +41,14 @@ Source: owner-uploaded `NotX-Web-Redesigned.html`, `MASCOT_POSES` object. The PN
 | working | embedded-12.png | 376 × 304 | `1fae5ece7bb339b6c5717d4317b29d71e0765df4554a440abcefa73409dcc207` |
 
 Do not edit these images. When the standalone files are imported, preserve these hashes or document an explicit source-of-truth mismatch and resolve it before shipping.
+
+## Owner-provided originals in the NotX Web Project Pack — 2026-12-09
+
+The uploaded `NotX-Web-Project-Pack(1).zip` contains two exact owner-provided original mascot files. Their archive names end in `.png`, but their byte signatures are RIFF/WEBP. The bytes must not be transcoded; when copied into this Web repository, use a truthful `.webp` extension and preserve the hashes below.
+
+| Project Pack path | Size | Actual format | SHA-256 | Import status |
+|---|---:|---|---|---|
+| `assets/mascot-originals/notx-mascot-banner-original.png` | 87,912 bytes | WebP | `d2c26512385b4de3be50336f7e7427284f35894bfce1cf4e0f4bc1a89d4c091c` | Verified from source ZIP; not yet bundled in Web repository |
+| `assets/mascot-originals/notx-mascot-portrait-original.png` | 168,204 bytes | WebP | `c703349d9bc398d0534ae1311e173bf5b03ba0b06d2f24749377fc2fd2d711fc` | Verified from source ZIP; not yet bundled in Web repository |
+
+The current launch page still requests `https://raw.githubusercontent.com/TheNotXDev/NotX-Agent/main/assets/notx-readme-banner.webp`. That separately hosted asset is not assumed identical to either Project Pack file. The page therefore still has a remote asset dependency and is not fully offline/self-contained. Do not mark local mascot bundling complete until both exact Project Pack files are added and the launch page uses the bundled banner.
