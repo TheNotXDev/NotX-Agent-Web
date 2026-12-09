@@ -11,7 +11,7 @@ The repository was found in the connected GitHub account. The default branch `ma
 
 Existing source material available outside the repository:
 - Previous NotX Web standalone HTML and project ZIPs.
-- A NotX Mascot Pose Pack containing 12 transparent PNG cutouts and a manifest.
+- The uploaded `NotX-Web-Redesigned.html`, which contains 12 embedded transparent PNG pose candidates. These are not a separately supplied pose-pack directory or manifest; use only after exact-byte extraction, pose mapping, and hash verification. The Project Pack's two standalone original mascot files remain the confirmed source assets.
 - Product requirements recorded in the NotX Web project context and two user-provided mobile screenshots.
 
 ## 2. Product outcome
