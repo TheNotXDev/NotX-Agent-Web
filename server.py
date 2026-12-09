@@ -5,6 +5,7 @@ import argparse
 import http.client
 import json
 import mimetypes
+import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -13,13 +14,16 @@ ROOT = Path(__file__).resolve().parent
 MAX_REQUEST_BYTES = 1_000_000
 MAX_RESPONSE_BYTES = 2_000_000
 AGENT_TIMEOUT_SECONDS = 120
+BROWSER_STATUS_TIMEOUT_SECONDS = 2
+BROWSER_STATUS_MAX_BYTES = 65536
 SAFE_ROOT_FILES = {"index.html"}
 
 class NotXWebServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    def __init__(self, address, handler, *, agent_port: int, root: Path = ROOT):
+    def __init__(self, address, handler, *, agent_port: int, browser_port: int, root: Path = ROOT):
         self.agent_port = int(agent_port)
+        self.browser_port = int(browser_port)
         self.web_root = Path(root).resolve()
         super().__init__(address, handler)
 
@@ -56,6 +60,40 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(403, {"error": "cross_origin_request_blocked"})
             return False
         return True
+
+    def _obscura_status(self) -> None:
+        """Read the local Obscura CDP version endpoint; never launches or controls a browser."""
+        executable = shutil.which("obscura")
+        running = False
+        version = None
+        reported_browser = None
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", self.server.browser_port, timeout=BROWSER_STATUS_TIMEOUT_SECONDS)
+            try:
+                connection.request("GET", "/json/version", headers={"Accept": "application/json"})
+                response = connection.getresponse()
+                raw = response.read(BROWSER_STATUS_MAX_BYTES + 1)
+                if response.status == 200 and len(raw) <= BROWSER_STATUS_MAX_BYTES:
+                    payload = json.loads(raw.decode("utf-8"))
+                    browser = payload.get("Browser") if isinstance(payload, dict) else None
+                    if isinstance(browser, str):
+                        reported_browser = browser[:120]
+                        if browser.lower().startswith("obscura/"):
+                            running = True
+                            version = browser.split("/", 1)[1][:40]
+            finally:
+                connection.close()
+        except (OSError, http.client.HTTPException, TimeoutError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        self._send_json(200, {
+            "engine": "Obscura",
+            "installed": executable is not None,
+            "running": running,
+            "version": version,
+            "reported_browser": reported_browser,
+            "endpoint": f"http://127.0.0.1:{self.server.browser_port}",
+            "start_command": f"obscura serve --port {self.server.browser_port}",
+        })
 
     def _agent_request(self, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> None:
         connection = http.client.HTTPConnection("127.0.0.1", self.server.agent_port, timeout=AGENT_TIMEOUT_SECONDS)
@@ -101,6 +139,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/agent/health":
             self._agent_request("GET", "/health")
+        elif path == "/api/browser/status":
+            self._obscura_status()
         elif path.startswith("/api/"):
             self._send_json(404, {"error": "not_found"})
         else:
@@ -153,27 +193,31 @@ class Handler(BaseHTTPRequestHandler):
         # Never log request bodies or Authorization headers.
         print("[NotX Web] " + fmt % args)
 
-def create_server(host: str = "127.0.0.1", port: int = 8787, agent_port: int = 8765, root: Path = ROOT):
+def create_server(host: str = "127.0.0.1", port: int = 8787, agent_port: int = 8765, browser_port: int = 9222, root: Path = ROOT):
     if host not in ("127.0.0.1", "localhost"):
         raise ValueError("NotX Web server is localhost-only in this build.")
     if not 0 <= int(port) <= 65535:
         raise ValueError("Web port must be between 0 and 65535.")
     if not 1 <= int(agent_port) <= 65535:
         raise ValueError("Agent gateway port must be between 1 and 65535.")
-    return NotXWebServer(("127.0.0.1", int(port)), Handler, agent_port=int(agent_port), root=root)
+    if not 1 <= int(browser_port) <= 65535:
+        raise ValueError("Obscura CDP port must be between 1 and 65535.")
+    return NotXWebServer(("127.0.0.1", int(port)), Handler, agent_port=int(agent_port), browser_port=int(browser_port), root=root)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run NotX Web with its local NotX Agent bridge.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--agent-port", type=int, default=8765)
+    parser.add_argument("--browser-port", type=int, default=9222)
     args = parser.parse_args()
     try:
-        server = create_server(args.host, args.port, args.agent_port)
+        server = create_server(args.host, args.port, args.agent_port, args.browser_port)
     except ValueError as exc:
         parser.error(str(exc))
     print(f"NotX Web: http://127.0.0.1:{server.server_port}")
     print(f"NotX Agent bridge target: 127.0.0.1:{server.agent_port}")
+    print(f"Obscura CDP status target: 127.0.0.1:{server.browser_port}")
     print("Loopback only. The UI token is held in page memory and is not stored by this server.")
     try:
         server.serve_forever()

@@ -19,11 +19,12 @@ Its token is generated/stored by NotX Agent in its own private config and printe
 
 ## Current NotX Web bridge
 
-server.py binds only to 127.0.0.1. It proxies only:
-- GET /api/agent/health
-- POST /api/agent/v1/chat/completions
+server.py binds only to 127.0.0.1. It exposes only these same-origin routes:
+- GET /api/agent/health — proxies Agent GET /health
+- POST /api/agent/v1/chat/completions — proxies authenticated Agent POST /v1/chat/completions
+- GET /api/browser/status — read-only local health check against Obscura CDP GET /json/version on 127.0.0.1 (default port 9222). It reports whether the Obscura binary is discoverable and whether an Obscura CDP endpoint is running. It does not launch, navigate, or control the browser.
 
-The bridge target host is fixed to 127.0.0.1; only its port is configurable. It forwards bearer tokens only in-memory per request, never logs them, and never writes them to storage. It enforces request/response size limits, a finite upstream timeout, Host validation, and same-origin checks. Non-allow-listed API routes are rejected.
+The bridge target host is fixed to 127.0.0.1; only its port is configurable. It forwards bearer tokens only in-memory per request, never logs them, and never writes them to storage. It enforces request/response size limits, a finite upstream timeout, Host validation, and same-origin checks. Non-allow-listed API routes are rejected. Obscura is a separate headless browser engine; run it explicitly with `obscura serve --port 9222`. The Web status endpoint never starts it. The current Agent API has no browser-tool/MCP dispatch route, so the status card is diagnostic only and no objective can yet invoke Obscura through the Agent.
 
 ## Current request shape
 

@@ -192,3 +192,12 @@ Commit `0989ae807fcfbf3052ad33a0bf92916dc796f1e0` fixes a brittle project-conver
 - **Review C — user experience and platform:** browser interaction, keyboard/accessibility, reduced motion, responsive viewports and relevant OS/launcher matrix.
 
 A slice advances only when all three reviews pass. Environmental or unavailable checks stay pending; they are never converted into passes.
+
+
+## 12. Obscura browser-engine decision and implementation slice — 2026-12-09
+
+- The selected agent-side browser engine is **Obscura**, not a Chromium installation. Obscura is a separate Rust/V8 headless engine that exposes Chrome DevTools Protocol; the browser smoke suite connects to it over CDP using `playwright-core` as a protocol client only. The browser used by a person to open NotX Web remains their normal browser.
+- CI pins Obscura `v0.2.8` Linux x86_64 and verifies the release SHA-256 before extraction. The CI workflow must not install or launch Chromium as a fallback.
+- The local Web bridge may inspect only the loopback Obscura `/json/version` endpoint. It must not silently start the browser or expose its CDP control port to LAN/public interfaces.
+- This diagnostic does not equal objective-level browser automation. The inspected Agent `main` gateway still has no browser-tool/MCP dispatch endpoint; do not claim the Agent can navigate pages until that backend contract and its permission/approval path are implemented and tested.
+- Obscura compatibility is an independent implementation and may differ from Chromium on long-tail CSS and browser APIs. Preserve failing acceptance cases as blockers; do not fall back to Chromium to make CI green.

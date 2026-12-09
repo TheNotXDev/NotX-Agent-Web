@@ -102,3 +102,16 @@ For each new vertical slice, run three independent checks. If any check fails, f
 ### Current release boundary
 
 The branch is still a functional local frontend prototype with live model-chat bridging, not a complete autonomous agent interface. Runs, tools, approvals, cancellation and Emergency Stop acknowledgement remain unavailable until the targeted NotX Agent branch exposes and tests corresponding HTTP contracts. Browser localStorage and exported backups remain plaintext; they are not encrypted storage or an E2E privacy implementation. Physical Android/Termux and live-provider acceptance remain separate operator tests.
+
+
+## Obscura engine migration — 2026-12-09
+
+- [x] Replaced the unverified third-party LobeHub provider-logo feed with text-only official provider-name links pending verified vendor assets.
+- [x] Added a read-only loopback Obscura CDP status check to the local Web bridge and Integrations screen. The status endpoint never starts or controls Obscura.
+- [x] Browser smoke runner now uses `playwright-core` only as a CDP client and connects to an externally started Obscura process.
+- [x] CI downloads the pinned Obscura v0.2.8 Linux x86_64 archive and verifies SHA-256 `f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec` before startup. Chromium installation was removed from the browser job.
+- [ ] Exact-head Obscura browser smoke compatibility. Await the new GitHub Actions run; no Chromium fallback is permitted.
+- [ ] Native macOS/Windows/Android Obscura installation acceptance; CI currently uses Linux x86_64 for the browser engine and retains the existing OS matrix for the Python bridge.
+- [ ] Agent browser-tool/MCP dispatch, objective-level use, permission enforcement and run-status integration. The Agent main API does not expose these endpoints, so the UI currently provides status diagnostics only.
+
+The Obscura release is pinned for reproducibility, not because this project has independently certified all web-platform compatibility. Keep the browser-engine CI failing if Obscura cannot satisfy the existing smoke behaviours; fix or explicitly scope test incompatibilities rather than swapping in Chromium.

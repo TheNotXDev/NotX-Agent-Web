@@ -23,18 +23,28 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
         self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
     def log_message(self,fmt,*args): pass
 
+class FakeObscuraHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body=json.dumps({"Browser":"Obscura/0.2.8","Protocol-Version":"1.3"}).encode()
+        self.send_response(200); self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self,fmt,*args): pass
+
 class BridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.agent=ThreadingHTTPServer(("127.0.0.1",0),FakeAgentHandler)
         cls.agent_thread=threading.Thread(target=cls.agent.serve_forever,daemon=True);cls.agent_thread.start()
-        cls.web=create_server(port=0,agent_port=cls.agent.server_port,root=Path(__file__).resolve().parents[1])
+        cls.browser=ThreadingHTTPServer(("127.0.0.1",0),FakeObscuraHandler)
+        cls.browser_thread=threading.Thread(target=cls.browser.serve_forever,daemon=True);cls.browser_thread.start()
+        cls.web=create_server(port=0,agent_port=cls.agent.server_port,browser_port=cls.browser.server_port,root=Path(__file__).resolve().parents[1])
         cls.web_thread=threading.Thread(target=cls.web.serve_forever,daemon=True);cls.web_thread.start()
         cls.web_port=cls.web.server_port
     @classmethod
     def tearDownClass(cls):
         cls.web.shutdown();cls.web.server_close();cls.web_thread.join(timeout=3)
         cls.agent.shutdown();cls.agent.server_close();cls.agent_thread.join(timeout=3)
+        cls.browser.shutdown();cls.browser.server_close();cls.browser_thread.join(timeout=3)
     def request(self,method,path,body=None,headers=None):
         conn=http.client.HTTPConnection("127.0.0.1",self.web_port,timeout=4)
         conn.request(method,path,body=body,headers=headers or {})
@@ -47,6 +57,16 @@ class BridgeTests(unittest.TestCase):
     def test_api_health_is_proxied_to_loopback_agent(self):
         status,body,_=self.request("GET","/api/agent/health")
         self.assertEqual(status,200);self.assertEqual(json.loads(body)["agent"],"NotX")
+    def test_browser_status_detects_obscura_cdp_without_starting_it(self):
+        status,body,_=self.request("GET","/api/browser/status")
+        self.assertEqual(status,200)
+        data=json.loads(body)
+        self.assertEqual(data["engine"],"Obscura")
+        self.assertTrue(data["running"])
+        self.assertEqual(data["version"],"0.2.8")
+        self.assertEqual(data["endpoint"],f"http://127.0.0.1:{self.browser.server_port}")
+        self.assertIn("obscura serve --port",data["start_command"])
+
     def test_chat_rejects_missing_token_before_forwarding(self):
         received.clear();payload=json.dumps({"messages":[{"role":"user","content":"hello"}]})
         status,body,_=self.request("POST","/api/agent/v1/chat/completions",payload,{"Content-Type":"application/json"})

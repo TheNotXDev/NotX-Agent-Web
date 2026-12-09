@@ -48,7 +48,8 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 - Export a versioned NotX Web JSON backup and restore it later. Restore validates the schema, version, size, record limits and project IDs; unknown fields, API keys, bot tokens and unsafe provider URLs are discarded.
 - Chat supports plain-text, Markdown, JSON, CSV, YAML, log and source-text attachments up to 32 KB. File text is included in the submitted user message. Images and PDFs are not accepted because the Agent gateway has no file-attachment endpoint.
 - Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
-- Provider logo/name links open provider websites; Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
+- Provider names link to official websites; provider logo images are omitted until exact official-source provenance is verified. Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
+- Obscura is the selected headless browser engine for agent automation. The Integrations screen reads its loopback CDP status; it does not start the process or claim objective-level browser automation while the Agent browser-tool bridge is absent.
 - Telegram/Discord screens save local non-secret drafts only. WhatsApp is planned. No bot connection is made.
 - Runs displays real API capability limits. The current Agent gateway exposes no run lifecycle, approvals, cancellation or tool-status endpoints.
 
@@ -73,11 +74,12 @@ The local prototype stores projects, conversations, notes, model metadata and te
     python -m unittest discover -s tests -p "test_server.py" -v
     sh -n start.sh
     sh start.sh --help
-    npm install --no-save playwright
-    npx playwright install --only-shell chromium
+    npm install --no-save playwright-core
+    # Install the pinned Obscura v0.2.8 binary for your OS/CPU and run:
+    obscura serve --port 9222 --allow-private-network
     node tests/browser-smoke.mjs
 
-GitHub Actions runs static and browser checks, and the bridge/launch tests on Ubuntu, Windows and macOS.
+GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifies its SHA-256 digest, starts its loopback CDP server, and runs browser smoke tests through the Playwright CDP client. No Chromium binary is installed or launched. Bridge/launcher tests run on Ubuntu, Windows and macOS. The user-facing NotX Web page remains compatible with ordinary browsers; Obscura is a separate agent-side headless engine.
 
 ## Asset and licensing notes
 

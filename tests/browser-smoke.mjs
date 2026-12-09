@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium as cdpClient } from "playwright-core";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -39,7 +39,8 @@ const server = http.createServer((req, res) => {
 });
 
 await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
-const browser = await chromium.launch({ headless: true });
+const cdpEndpoint = process.env.NOTX_OBSCURA_CDP_URL || "http://127.0.0.1:9222";
+const browser = await cdpClient.connectOverCDP(cdpEndpoint, { timeout: 15000 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const pageErrors = [];
 page.on("pageerror", error => pageErrors.push(error.message));
