@@ -98,3 +98,35 @@ This section supersedes the earlier Agent-integration checkboxes above where tho
 - [ ] Physical Android/Termux run, native Obscura checks on non-Linux supported platforms, live-provider tests, and independent accessibility/security review.
 
 The project is **not production-complete**. Passing Web CI proves only the automated scope listed above. It does not certify Agent PR #17, encryption, actual browser automation, live integrations, or physical-device acceptance.
+
+
+## Agent-managed Obscura readiness — 2026-12-09
+
+This section supersedes the earlier CDP-only readiness and "browser dispatch not implemented" statements above. Historical notes remain as dated records of earlier implementation states.
+
+### Implemented
+
+- [x] Agent candidate starts Obscura v0.2.8 as an isolated stdio MCP process only when a browser-enabled objective invokes a browser tool.
+- [x] Standard access does not expose browser tools. Custom `web` grant or Full access is required; browser mutations still require high-risk approval.
+- [x] Authenticated Agent `GET /v1/browser/status` reports the verified engine and permission-gated tool availability separately. It does not start Obscura or expose local paths.
+- [x] Web's same-origin bridge allowlists and forwards `GET /v1/browser/status`.
+- [x] Integrations queries Agent readiness rather than treating a local CDP port response as proof of browser readiness.
+- [x] Obscura browser smoke asserts that the UI uses the authenticated Agent readiness endpoint.
+
+### Exact verification status
+
+- [x] Agent run [#729](https://github.com/TheNotXDev/NotX-Agent/actions/runs/48257030705) passed 10/10 on `1eb3b1ea438f39ce687206d8b6307800ed25853e`, including package, live Linux Obscura MCP smoke and Ubuntu/Windows/macOS Python tests.
+- [ ] Agent browser-readiness route, gateway authentication test and final API documentation are newer commits. Exact-head run #732 is queued and must pass before the newest Agent head is marked CI-verified.
+- [ ] Web exact-head run #239 is still in progress for the newest readiness client, bridge and browser-smoke assertions. All five jobs must pass before the newest Web head is marked CI-verified.
+
+### Release blockers
+
+- [ ] Agent PR #17 and the V1 candidate base chain are unmerged. Current Agent `main` does not expose the draft run/approval/cancel/STOP/browser-readiness APIs.
+- [ ] Encrypted durable browser storage and encrypted workspace backups, key management and a threat model.
+- [ ] Bundle both exact owner-provided mascot WebP originals byte-for-byte and remove the remote banner dependency.
+- [ ] Verify official provider logos, live provider connection checks and secure Agent-side provider setup.
+- [ ] Implement and verify live messaging adapters; current Telegram/Discord drafts and planned WhatsApp are not live connections.
+- [ ] Unified `notx start` command and cross-platform installation acceptance.
+- [ ] Physical Android/Termux, native Obscura runtime on supported non-Linux platforms, live-provider/device tests, independent security review and accessibility acceptance.
+
+NotX Web is not production-complete. CI is not a substitute for the operator/device acceptance above.
