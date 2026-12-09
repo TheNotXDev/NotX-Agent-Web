@@ -186,7 +186,7 @@ function openAgentConnection(){
    const data=await response.json().catch(()=>({}));
    if(!response.ok||data.status!=="ok")throw new Error(data.error||"NotX Agent gateway is not reachable.");
    agentToken=token;agentGatewayReachable=true;agentAuthenticated=false;
-   closeModal();await syncAgentConversations();updateAgentStatus();render();
+   closeModal();await syncAgentConversations();await resumePendingRuns();updateAgentStatus();render();
    toast("Gateway reachable. Agent history syncs when the connected Agent API supports it; the token remains in page memory.");
   }catch(error){toast("Could not reach the local Agent gateway. Start notx gateway and python server.py, then retry.");}
  });
@@ -477,6 +477,24 @@ async function inspectRun(runId){
  }catch(error){toast(error?.message||"Run inspection failed.");}
 }
 
+async function resumePendingRuns(){
+ const pending=state.conversations.filter(conversation=>typeof conversation.activeRunId==="string");
+ for(const conversation of pending){
+  const runId=conversation.activeRunId;
+  let message=conversation.messages.find(item=>item.runId===runId);
+  if(!message){message={id:"resume-"+runId,role:"agent",pending:true,runId,runStatus:"running",text:"Reconnecting to the saved Agent run…",time:Date.now()};conversation.messages.push(message)}
+  try{
+   const answer=await pollAgentRun(runId,conversation,message.id);
+   message.pending=false;message.runStatus="completed";message.text=answer;
+   delete conversation.activeRunId;
+  }catch(error){
+   message.pending=false;message.demo=true;message.text="RUN STATUS — "+(error?.message||"Could not resume this run.")+" Open Runs to verify the persisted Agent status.";
+   delete conversation.activeRunId;
+  }
+  saveState();
+ }
+}
+
 async function sendObjective(){
  const input=$("#objective-input"),typed=input?.value.trim();
  const attachment=pendingAttachment;
@@ -513,11 +531,13 @@ async function sendObjective(){
    const run=data.run||{};
    if(!run.id)throw new Error("Agent accepted the objective without returning a run ID.");
    c.agentConversationId=run.conversation_id;
+   c.activeRunId=run.id;
    c.legacyChat=false;
    const pendingMessage=c.messages.find(item=>item.id===pendingId);
    if(pendingMessage){pendingMessage.runId=run.id;pendingMessage.runStatus=run.status||"queued";pendingMessage.text="Objective queued…";}
    saveState();render();
    answer=await pollAgentRun(run.id,c,pendingId);
+   delete c.activeRunId;
   }
   if(typeof answer!=="string"||!answer.trim())throw new Error("Agent returned an empty response.");
   const index=c.messages.findIndex(m=>m.id===pendingId);
@@ -526,7 +546,12 @@ async function sendObjective(){
  }catch(error){
   const index=c.messages.findIndex(m=>m.id===pendingId);
   const message=error?.message||"Unknown connection error";
-  if(index>=0)c.messages[index]={role:"agent",demo:true,text:"LOCAL AGENT REQUEST FAILED — "+message+" Check that the gateway is running, the token is correct, a provider/model is configured, and NotX is not emergency-stopped.",time:Date.now()};
+  if(index>=0&&c.messages[index].runId&&c.activeRunId){
+   c.messages[index].pending=true;
+   c.messages[index].text="RUN MONITORING PAUSED — "+message+" Reconnect to resume monitoring; the Agent run may still be active.";
+  }else if(index>=0){
+   c.messages[index]={role:"agent",demo:true,text:"LOCAL AGENT REQUEST FAILED — "+message+" Check that the gateway is running, the token is correct, a provider/model is configured, and NotX is not emergency-stopped.",time:Date.now()};
+  }
  }finally{
   const button=$("#send-objective");if(button){button.disabled=false;button.textContent="Submit objective ↗"}
  }
@@ -549,7 +574,7 @@ function normalizeImportedWorkspace(raw){
  const projectIds=new Set(projects.map(p=>p.id));
  const conversationIdsSeen=new Set();
  const conversations=data.conversations.filter(c=>c&&projectIds.has(c.projectId)).map((c,i)=>({
-  id:uniqueId(str(c.id,100),"conversation-"+i,conversationIdsSeen),title:str(c.title,100,"Untitled conversation"),createdAt:num(c.createdAt),projectId:c.projectId,preview:str(c.preview,200),...(typeof c.agentConversationId==="string"&&c.agentConversationId.length<=80?{agentConversationId:c.agentConversationId}:{}),...(c.legacyChat?{legacyChat:true}:{}),...(typeof c.agentConversationId==="string"&&c.agentConversationId.length<=80?{agentConversationId:c.agentConversationId}:{}),...(typeof c.activeRunId==="string"&&/^[0-9a-fA-F-]{36}$/.test(c.activeRunId)?{activeRunId:c.activeRunId}:{}),
+  id:uniqueId(str(c.id,100),"conversation-"+i,conversationIdsSeen),title:str(c.title,100,"Untitled conversation"),createdAt:num(c.createdAt),projectId:c.projectId,preview:str(c.preview,200),...(typeof c.agentConversationId==="string"&&c.agentConversationId.length<=80?{agentConversationId:c.agentConversationId}:{}),...(c.legacyChat?{legacyChat:true}:{}),...(typeof c.activeRunId==="string"&&/^[0-9a-fA-F-]{36}$/.test(c.activeRunId)?{activeRunId:c.activeRunId}:{}),
   messages:(Array.isArray(c.messages)?c.messages:[]).slice(-500).filter(m=>m&&["user","agent"].includes(m.role)&&typeof m.text==="string").map(m=>({role:m.role,text:str(m.text,50000),time:num(m.time),...(m.demo?{demo:true}:{}),...(m.pending?{demo:true,text:"Previous model request was interrupted before a response arrived."}:{}),...(Array.isArray(m.attachments)?{attachments:m.attachments.slice(0,10).map(a=>({name:str(a?.name,150),size:Math.min(32768,Math.max(0,num(a?.size)))}))}:{})}))
  }));
  const noteIdsSeen=new Set();
