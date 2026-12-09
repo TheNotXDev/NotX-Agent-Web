@@ -88,6 +88,10 @@ Expand-Archive .\obscura.zip -DestinationPath .\obscura
 
 Compare the printed digest to the Windows row above before extraction. Add the extracted directory to PATH if the NotX Web bridge should detect the executable automatically.
 
+## Status endpoint limitation
+
+The Web bridge reads the loopback `/json/version` response and separately checks whether a pinned Obscura binary is discoverable. Obscura presents a Chrome-compatible CDP identity; this endpoint does not expose a cryptographically verifiable process identity or prove that the discovered executable owns the port. The UI therefore labels the result as a responding local CDP endpoint, not an authenticated browser process. The operator must confirm that Obscura is the process started on the configured port.
+
 ## Security rules
 
 - Keep the CDP control endpoint on loopback. Do not expose port 9222 to a LAN or the public internet.
