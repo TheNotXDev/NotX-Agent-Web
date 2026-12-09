@@ -8,6 +8,7 @@ import mimetypes
 import os
 import shlex
 import shutil
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,6 +20,11 @@ AGENT_TIMEOUT_SECONDS = 120
 BROWSER_STATUS_TIMEOUT_SECONDS = 2
 BROWSER_STATUS_MAX_BYTES = 65536
 SAFE_ROOT_FILES = {"index.html"}
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; "
+    "script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+    "form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+)
 
 class NotXWebServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -33,7 +39,14 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "NotXWeb"
     sys_version = ""
 
-    def _send(self, status: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
+    def _send(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str = "application/json; charset=utf-8",
+        *,
+        content_security_policy: str | None = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -41,13 +54,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header(
-            "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; "
-            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-            "connect-src 'self'; form-action 'self'; base-uri 'none'; "
-            "object-src 'none'; frame-ancestors 'none'",
-        )
+        self.send_header("Content-Security-Policy", content_security_policy or CONTENT_SECURITY_POLICY)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -172,7 +179,20 @@ class Handler(BaseHTTPRequestHandler):
         content_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
         if content_type.startswith("text/") or content_type in ("application/javascript", "application/json"):
             content_type += "; charset=utf-8"
-        self._send(200, data, content_type)
+        csp = None
+        if content_type.startswith("text/html"):
+            nonce = secrets.token_urlsafe(18)
+            marker = b"<script>"
+            if data.count(marker) != 1:
+                self._send_json(500, {"error": "html_script_nonce_injection_failed"})
+                return
+            data = data.replace(marker, f'<script nonce="{nonce}">'.encode("ascii"), 1)
+            csp = CONTENT_SECURITY_POLICY.replace(
+                "script-src 'self'",
+                f"script-src 'self' 'nonce-{nonce}'",
+                1,
+            )
+        self._send(200, data, content_type, content_security_policy=csp)
 
     def do_GET(self) -> None:
         if not self._local_origin_allowed():
