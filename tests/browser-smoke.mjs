@@ -39,7 +39,7 @@ const server = http.createServer((req, res) => {
   let body = fs.readFileSync(requested);
   const headers = { "Content-Type": isHtml ? "text/html; charset=utf-8" : "text/plain" };
   if (isHtml) {
-    const nonce = randomBytes(18).toString("base64url");
+    const nonce = randomBytes(18).toString("base64");
     body = Buffer.from(body.toString("utf8").replace("<script>", '<script nonce="' + nonce + '">'));
     headers["Content-Security-Policy"] =
       "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; " +
