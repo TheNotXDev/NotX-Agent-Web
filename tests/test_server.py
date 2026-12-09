@@ -59,7 +59,7 @@ class BridgeTests(unittest.TestCase):
         status,body,_=self.request("GET","/api/agent/health")
         self.assertEqual(status,200);self.assertEqual(json.loads(body)["agent"],"NotX")
     def test_browser_status_detects_obscura_cdp_without_starting_it(self):
-        with patch("server.shutil.which",return_value="/usr/bin/obscura"):
+        with patch.object(type(self.web), "_find_obscura_executable", return_value=Path("/usr/bin/obscura")):
             status,body,_=self.request("GET","/api/browser/status")
         self.assertEqual(status,200)
         data=json.loads(body)
@@ -67,6 +67,8 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(data["running"])
         self.assertEqual(data["version"],"145.0.0.0")
         self.assertEqual(data["reported_browser"],"Chrome/145.0.0.0")
+        self.assertEqual(data["binary_path"],"/usr/bin/obscura")
+        self.assertEqual(data["start_command"],f"/usr/bin/obscura serve --port {self.browser.server_port}")
         self.assertEqual(data["endpoint"],f"http://127.0.0.1:{self.browser.server_port}")
         self.assertIn("obscura serve --port",data["start_command"])
 
