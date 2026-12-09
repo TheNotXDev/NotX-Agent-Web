@@ -243,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_origin_allowed():
             return
         api_path = urlsplit(self.path).path
-        if api_path not in ("/api/agent/v1/chat/completions", "/api/agent/v1/conversations"):
+        if api_path not in ("/api/agent/v1/chat/completions", "/api/agent/v1/conversations", "/api/agent/v1/objectives"):
             self._send_json(404, {"error": "not_found"})
             return
         authorization = self._valid_agent_authorization()
@@ -277,6 +277,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "messages_array_required"})
                 return
             upstream_path = "/v1/chat/completions"
+        elif api_path == "/api/agent/v1/objectives":
+            if (not isinstance(payload, dict) or "objective" not in payload
+                    or set(payload) - {"objective", "project_id", "conversation_id"}):
+                self._send_json(400, {"error": "invalid_objective"})
+                return
+            upstream_path = "/v1/objectives"
         else:
             if not isinstance(payload, dict) or set(payload) - {"title", "project_id"}:
                 self._send_json(400, {"error": "invalid_conversation"})
