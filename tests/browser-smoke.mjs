@@ -428,6 +428,8 @@ try {
     // Obscura applies responsive media queries on navigation; reload after the viewport change.
     await page.reload();
     assert.equal(await page.evaluate(() => window.innerWidth), 390, "Obscura did not apply the requested mobile viewport");
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("mobile-layout")), true,
+      "The runtime viewport fallback did not enable mobile layout");
     await page.locator("#mobile-menu").waitFor({ state: "visible" });
     await page.locator("#mobile-menu").click();
     assert.ok(await page.locator("#sidebar").evaluate(el => el.classList.contains("open")));
