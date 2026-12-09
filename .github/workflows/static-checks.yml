@@ -66,7 +66,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/obscura"
-          ./obscura serve --port 9222 --allow-private-network > "$RUNNER_TEMP/obscura.log" 2>&1 &
+          # CI-only local fixture access for DOM.setFileInputFiles; never use this flag in a normal user session.
+          ./obscura serve --port 9222 --allow-private-network --allow-file-access > "$RUNNER_TEMP/obscura.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/obscura.pid"
           for attempt in $(seq 1 45); do
             if curl --fail --silent http://127.0.0.1:9222/json/version > "$RUNNER_TEMP/obscura-version.json"; then

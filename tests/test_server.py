@@ -3,6 +3,7 @@ import http.client
 import json
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from server import create_server
@@ -25,7 +26,7 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
 
 class FakeObscuraHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body=json.dumps({"Browser":"Chrome/145.0.0.0","Protocol-Version":"1.3","webSocketDebuggerUrl":"ws://127.0.0.1:9222/devtools/browser"}).encode()
+        body=json.dumps({"Browser":"Chrome/145.0.0.0","Protocol-Version":"1.3","webSocketDebuggerUrl":f"ws://127.0.0.1:{self.server.server_port}/devtools/browser"}).encode()
         self.send_response(200); self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def log_message(self,fmt,*args): pass
@@ -58,7 +59,8 @@ class BridgeTests(unittest.TestCase):
         status,body,_=self.request("GET","/api/agent/health")
         self.assertEqual(status,200);self.assertEqual(json.loads(body)["agent"],"NotX")
     def test_browser_status_detects_obscura_cdp_without_starting_it(self):
-        status,body,_=self.request("GET","/api/browser/status")
+        with patch("server.shutil.which",return_value="/usr/bin/obscura"):
+            status,body,_=self.request("GET","/api/browser/status")
         self.assertEqual(status,200)
         data=json.loads(body)
         self.assertEqual(data["engine"],"Obscura")

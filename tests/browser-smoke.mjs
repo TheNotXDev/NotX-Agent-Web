@@ -146,11 +146,24 @@ try {
     let stored = await page.evaluate(() => localStorage.getItem("notx-web-workspace-v1") || "");
     assert.ok(!stored.includes("browser-test-token"), "Gateway token leaked into browser storage");
 
-    await page.locator("#chat-attachment").setInputFiles({
-      name: "research-notes.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from("Key finding: the local Agent gateway accepts chat-completion requests.")
-    });
+    const uploadFixture = path.join(root, "tests", ".obscura-upload-smoke.md");
+    fs.writeFileSync(uploadFixture, "Key finding: the local Agent gateway accepts chat-completion requests.");
+    const uploadSession = await page.context().newCDPSession(page);
+    try {
+      const document = await uploadSession.send("DOM.getDocument");
+      const input = await uploadSession.send("DOM.querySelector", {
+        nodeId: document.root.nodeId,
+        selector: "#chat-attachment"
+      });
+      assert.ok(input.nodeId, "Obscura did not find the chat attachment input");
+      await uploadSession.send("DOM.setFileInputFiles", {
+        files: [uploadFixture],
+        nodeId: input.nodeId
+      });
+    } finally {
+      await uploadSession.detach();
+      fs.rmSync(uploadFixture, { force: true });
+    }
     await page.locator("#attachment-preview").getByText(/research-notes.md/).waitFor();
     await page.locator("#objective-input").fill("Continue with the live local Agent");
     await page.locator("#send-objective").click();
