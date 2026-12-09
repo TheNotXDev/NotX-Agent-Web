@@ -15,7 +15,7 @@ assert.ok(html.includes("Agent Offline") && html.includes("DEMO NOTICE"), "Offli
 assert.ok(html.includes("provider-name-link"), "Provider official-site name links missing");
 assert.ok(!html.includes("provider-logo-link") && !html.toLowerCase().includes("lobehub") && !html.includes("raw.githubusercontent.com/lobehub/"), "Unverified third-party provider logo feed found");
 assert.ok(html.includes("Obscura Browser") && html.includes('agentApiRequest("/v1/browser/status")') && html.includes("scripts/install_obscura.py"), "Authenticated Agent Obscura readiness/installer integration missing");
-assert.ok(html.includes("BROWSER TOOLS") && html.includes("binary_verified") && html.includes("tools_enabled"), "Obscura binary verification and Agent access status must be displayed separately");
+assert.ok(html.includes("data.binary_verified") && html.includes("data.ready") && html.includes("BROWSER ACCESS DISABLED"), "Obscura binary verification and Agent access status must be displayed separately");
 assert.ok(html.includes("notx acc --allow-tool web") && html.includes("gateway --show-token"), "Agent browser permission and explicit token retrieval instructions missing");
 assert.ok(html.includes("function syncViewportClasses()") && html.includes('classList.toggle("mobile-layout"') && html.includes(".mobile-layout .mobile-menu{display:grid}"), "Runtime viewport fallback for mobile navigation is missing");
 assert.ok(html.includes('menu.style.setProperty("display","grid","important")') && html.includes('menu.style.setProperty("visibility","visible","important")'), "Mobile menu must be explicitly exposed by the runtime viewport fallback");
