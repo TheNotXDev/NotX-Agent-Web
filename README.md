@@ -16,15 +16,21 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
 
        notx gateway --host 127.0.0.1 --port 8765
 
-   Keep the bearer token printed by the Agent private.
-3. (Optional) Install the pinned Obscura browser engine for local CDP diagnostics and future Agent browser-tool integration:
+   Normal gateway startup does not print the bearer token. In a trusted local terminal, retrieve it only when you need to connect the Web UI:
+
+       notx gateway --show-token
+
+   Copy the displayed token into the Web UI and keep it private.
+3. Install the pinned Obscura browser engine:
 
        python scripts/install_obscura.py
 
-   The current NotX Agent API still has no browser-tool dispatch endpoint, so this installation does not yet let objectives navigate pages. It selects the supported OS/CPU archive, verifies SHA-256, installs under `~/.notx/engines/obscura/0.2.8` (or the Windows home directory), and never starts the browser automatically. Android/Termux is intentionally rejected because v0.2.8 publishes no Android archive.
-4. Start Obscura manually in another terminal using the absolute command printed by the installer, for example:
+   The installer selects a published OS/CPU archive, verifies SHA-256, and installs under `~/.notx/engines/obscura/0.2.8` (or the Windows home directory). Agent PR #17's candidate launches its own Obscura stdio MCP process for each browser-enabled objective; you do not need to start a separate browser process for that integration. The published Agent `main` branch does not yet contain this dispatch until PR #17 and its V1 base chain are reviewed and merged. Android/Termux is intentionally rejected because v0.2.8 publishes no Android archive.
+4. (Optional diagnostics only) Start Obscura's CDP server manually using the absolute command printed by the installer, for example:
 
        ~/.notx/engines/obscura/0.2.8/obscura serve --port 9222
+
+   This separate CDP status check is not required for the Agent's stdio MCP browser integration.
 
 5. In another terminal, from this repository, run:
 
@@ -33,7 +39,7 @@ NotX Web is the independent, local-first workspace for the NotX Agent ecosystem.
    Or use `sh start.sh` on Linux/macOS/Termux, or `start.bat` on Windows.
 6. Open `http://127.0.0.1:8787`, choose **Connect Agent**, and paste the bearer token.
 
-The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, checks Host/Origin, serves only the app and approved assets, and forwards only health and chat-completion requests to `127.0.0.1` at the configured Agent port. It never writes the bearer token to disk or logs it.
+The token exists only in the current page's memory. Refreshing the page clears it and requires reconnecting. The Web bridge binds to loopback, checks Host/Origin, serves only the app and approved assets, and forwards only explicitly allow-listed conversation, objective/run, approval, cancellation, Emergency STOP, health and Obscura status requests to the configured local Agent. It never writes the bearer token to disk or logs it.
 
 Change the Agent port with `python server.py --agent-port 8765` (default 8765), the Web port with `python server.py --port 8787` (default 8787), and the Obscura status port with `python server.py --browser-port 9222` (default 9222). Set `NOTX_OBSCURA_PATH` to a non-default Obscura binary path. Public/LAN binding is intentionally rejected.
 
@@ -57,6 +63,7 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 - Export a versioned NotX Web JSON backup and restore it later. Restore validates the schema, version, size, record limits and project IDs; unknown fields, API keys, bot tokens and unsafe provider URLs are discarded.
 - Chat supports plain-text, Markdown, JSON, CSV, YAML, log and source-text attachments up to 32 KB. File text is included in the submitted user message. Images and PDFs are not accepted because the Agent gateway has no file-attachment endpoint.
 - With Agent PR #17's candidate gateway, objectives are submitted asynchronously, then real Agent run states/events and per-run tool outcomes are polled. Pending approval decisions, per-run cancellation and the global Emergency STOP are sent to authenticated Agent routes. Cancellation is cooperative at runtime checkpoints; the UI does not fabricate a completed state.
+- That candidate can also use Obscura v0.2.8 through local stdio MCP. Browser tools require the explicit Custom `web` grant or Full access; Standard access does not expose browser tools, and click/fill/type/key actions require high-risk approval. These controls are not part of Agent `main` until the draft PR and its base chain are reviewed and merged.
 - With Agent `main` or another older gateway, Web falls back to its older objective/chat path. That fallback is not the PR #17 run/event API and must not be described as registered-tool execution if the Agent responds through model chat only.
 - Chat requests are limited to the Agent gateway's maximum of 40 messages and 50,000 characters per user message; older history is trimmed before sending.
 - Provider names link to official websites; provider logo images are omitted until exact official-source provenance is verified. Configure saves non-secret local model metadata only. Use `notx model` to configure the actual Agent provider.
