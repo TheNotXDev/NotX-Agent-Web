@@ -29,6 +29,8 @@ class FakeAgentHandler(BaseHTTPRequestHandler):
         received["body"]=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path=="/v1/conversations":
             self._send(201,{"data":{"id":"conv-1","title":"New conversation","messages":[]}})
+        elif self.path=="/v1/objectives":
+            self._send(200,{"conversation_id":"conv-1","answer":"Objective complete","status":"completed"})
         else:
             self._send(200,{"id":"notx-test","choices":[{"message":{"role":"assistant","content":"Live local Agent test reply"}}]})
     def do_DELETE(self):
@@ -133,6 +135,16 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(received["path"],"/v1/conversations?project_id=demo&limit=5")
         self.assertEqual(received["authorization"],"Bearer bridge-test-token")
+
+    def test_persistent_objective_is_allowlisted_and_forwarded(self):
+        received.clear()
+        payload=json.dumps({"objective":"build feature","project_id":"demo","conversation_id":"conv-1"})
+        status,body,_=self.request("POST","/api/agent/v1/objectives",payload,
+            {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
+        self.assertEqual(status,200)
+        self.assertEqual(received["path"],"/v1/objectives")
+        self.assertEqual(received["body"],{"objective":"build feature","project_id":"demo","conversation_id":"conv-1"})
+        self.assertEqual(json.loads(body)["status"],"completed")
 
     def test_conversation_create_and_delete_are_allowlisted(self):
         received.clear()
