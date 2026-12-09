@@ -131,7 +131,7 @@ async function updateBrowserStatus(){
   const response=await fetch("/api/browser/status",{method:"GET",cache:"no-store"});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
-  if(data.running){statusNode.textContent="OBSCURA CDP RESPONDING";detail.textContent="The Obscura binary is available on PATH and its configured loopback CDP endpoint is responding. Browser automation is not yet callable by NotX objectives because the Agent browser-tool bridge is not exposed.";}
+  if(data.running){statusNode.textContent="LOCAL CDP ENDPOINT RESPONDING";detail.textContent="A Chrome-compatible CDP endpoint responded on the configured loopback port and an Obscura binary is discoverable. CDP version metadata does not authenticate which process owns that port; verify that Obscura is the process you started. Objective-level browser automation remains unavailable because the Agent browser-tool bridge is not exposed.";}
   else if(data.installed){statusNode.textContent="INSTALLED · NOT RUNNING";detail.textContent="Start the local engine in a terminal with: "+data.start_command+". NotX Web will not start a browser process automatically." ;}
   else{statusNode.textContent="NOT DETECTED";detail.textContent="Install the pinned, checksum-verified Obscura v0.2.8 build for this OS/CPU with: python scripts/install_obscura.py. Android/Termux is not supported by the official v0.2.8 archives. The user-facing Web page still opens in a normal browser." ;}
  }catch(error){statusNode.textContent="STATUS UNAVAILABLE";detail.textContent="Could not query the local Obscura status endpoint. Check that NotX Web is running locally and retry." ;}
