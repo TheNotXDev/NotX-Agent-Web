@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 
@@ -10,7 +11,8 @@ const fetchTargets = [...html.matchAll(/\bfetch\s*\(\s*["']([^"']+)["']/g)].map(
 assert.ok(fetchTargets.length >= 2, "Local Agent bridge fetches are missing");
 assert.ok(fetchTargets.every(target => target === "/api/agent" || target === "/api/agent/health" || target === "/api/agent/v1/chat/completions" || target === "/api/agent/v1/objectives" || target === "/api/agent/v1/conversations?project_id=" || target === "/api/agent/v1/conversations/" || target === "/api/agent/v1/runs?project_id=" || target === "/api/agent/v1/runs" || target === "/api/agent/v1/runs/" || target === "/api/agent/v1/approvals?run_id=" || target === "/api/agent/v1/approvals/" || target === "/api/agent/v1/emergency-stop" || target === "/api/agent/v1/browser/status" || target === "/api/browser/status"), "Frontend fetch must be limited to same-origin Agent and Obscura status routes");
 assert.ok(!/XMLHttpRequest|axios\./i.test(html), "Unexpected alternate network client found");
-assert.ok(html.includes("notx-readme-banner.webp"), "Original mascot brand asset missing");
+assert.ok(html.includes("assets/notx-readme-banner.webp") && !html.includes("raw.githubusercontent.com"));
+assert.equal(createHash("sha256").update(fs.readFileSync(new URL("../assets/notx-readme-banner.webp",import.meta.url))).digest("hex"),"3deb4fe63ddb4766d750c5be0546100e1e425f3abdeb56309dc94e00cda858d5");
 assert.ok(html.includes("Agent Offline") && html.includes("DEMO NOTICE"), "Offline/demo disclosure missing");
 assert.ok(html.includes("provider-name-link"), "Provider official-site name links missing");
 assert.ok(!html.includes("provider-logo-link") && !html.toLowerCase().includes("lobehub") && !html.includes("raw.githubusercontent.com/lobehub/"), "Unverified third-party provider logo feed found");
@@ -23,6 +25,8 @@ assert.ok(!html.includes("OBSCURA CDP RESPONDING"), "Obscura status must not ove
 assert.ok(!html.includes('alt="Original NotX mascot artwork"') && !html.includes('alt="Original NotX mascot assistant avatar"'), "Remote mascot imagery must not be misrepresented as the exact owner-supplied originals");
 assert.ok(!/localStorage\.setItem\([^,]*(api.?key|bot.?token|secret)/i.test(html), "Possible secret persistence found");
 
+assert.doesNotMatch(html,/data-[\w-]+="'\+\w+\.id\+'/,'Resource IDs must be escaped before insertion into HTML attributes');
+assert.ok(html.includes('telegram:{enabled:false') && html.includes('discord:{enabled:false'));
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).filter(Boolean);
 assert.ok(scripts.length > 0, "No inline application script found");
 for (const script of scripts) new vm.Script(script, { filename: "inline-app.js" });

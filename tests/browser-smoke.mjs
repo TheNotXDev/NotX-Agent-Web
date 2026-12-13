@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
     const nonce = randomBytes(18).toString("base64");
     body = Buffer.from(body.toString("utf8").replace("<script>", '<script nonce="' + nonce + '">'));
     headers["Content-Security-Policy"] =
-      "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; " +
+      "default-src 'self'; img-src 'self'; " +
       "script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; " +
       "connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
   }
@@ -106,8 +106,6 @@ const browser = await cdpClient.connectOverCDP(cdpEndpoint, { timeout: 15000 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const pageErrors = [];
 page.on("pageerror", error => pageErrors.push(error.message));
-const transparentPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/jV8AAAAASUVORK5CYII=", "base64");
-await page.route("https://raw.githubusercontent.com/**", route => route.fulfill({ status: 200, contentType: "image/png", body: transparentPng }));
 await page.goto("http://127.0.0.1:4173", { waitUntil: "domcontentloaded" });
 
 async function setInputFilesWithObscura(selector, name, contents) {
@@ -128,6 +126,7 @@ async function setInputFilesWithObscura(selector, name, contents) {
 async function completeOnboarding() {
   await page.locator("#launch-screen").waitFor({ state: "visible" });
   assert.equal(await page.getByRole("button", { name: /Explore System/i }).count(), 0);
+  assert.equal(await page.locator("#modal-save").count(),0,"Setup must not take focus before terms");
   await page.locator("#launch-get-started").click();
   await page.getByText("Terms & privacy", { exact: true }).waitFor();
   assert.equal(await page.locator("#terms-next").isDisabled(), true, "Terms must block setup until accepted");
@@ -174,6 +173,7 @@ async function completeOnboarding() {
   });
   await page.reload();
   await page.locator("#launch-screen").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#modal-save").count(),0,"Setup must not take focus before terms");
   await page.locator("#launch-get-started").click();
   await page.getByText("Terms & privacy", { exact: true }).waitFor();
   assert.equal(await page.locator("#terms-next").isDisabled(), true);

@@ -23,7 +23,7 @@ BROWSER_STATUS_TIMEOUT_SECONDS = 2
 BROWSER_STATUS_MAX_BYTES = 65536
 SAFE_ROOT_FILES = {"index.html"}
 CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; img-src 'self' https://raw.githubusercontent.com; "
+    "default-src 'self'; img-src 'self'; "
     "script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
     "form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
 )
@@ -263,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             api_path in {
                 "/api/agent/v1/chat/completions", "/api/agent/v1/conversations",
                 "/api/agent/v1/objectives", "/api/agent/v1/runs",
-                "/api/agent/v1/emergency-stop",
+                "/api/agent/v1/emergency-stop", "/api/agent/v1/provider/verify",
             }
             or re.fullmatch(r"/api/agent/v1/runs/[0-9a-fA-F-]{36}/cancel", api_path)
             or re.fullmatch(r"/api/agent/v1/approvals/[0-9a-f]{32}", api_path)
@@ -278,7 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(415, {"error": "application_json_required"})
             return
         raw_size = self.headers.get("Content-Length")
-        if raw_size is None or not raw_size.isdigit():
+        if (len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None
+                or not raw_size or not raw_size.isascii() or not raw_size.isdecimal() or len(raw_size) > 12):
             self._send_json(400, {"error": "invalid_content_length"})
             return
         size = int(raw_size)
@@ -294,10 +295,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
             self._send_json(400, {"error": "invalid_json"})
             return
-        if api_path == "/api/agent/v1/chat/completions":
+        if not isinstance(payload, dict):
+            self._send_json(400, {"error": "object_required"})
+            return
+        if api_path == "/api/agent/v1/provider/verify":
+            if payload or urlsplit(self.path).query:
+                self._send_json(400, {"error": "invalid_provider_check"})
+                return
+            upstream_path = "/v1/provider/verify"
+        elif api_path == "/api/agent/v1/chat/completions":
             if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
                 self._send_json(400, {"error": "messages_array_required"})
                 return
@@ -341,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args) -> None:
         # Never log request bodies or Authorization headers.
-        print("[NotX Web] " + fmt % args)
+        pass  # Request lines can include private query parameters.
 
 def create_server(host: str = "127.0.0.1", port: int = 8787, agent_port: int = 8765, browser_port: int = 9222, root: Path = ROOT):
     if host not in ("127.0.0.1", "localhost"):

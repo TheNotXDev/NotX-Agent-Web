@@ -1,4 +1,20 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:724a46112607111c08cdb7c8b2402aa88fa1de613d95c08de2d2aad37b00b9c4 -->
+
 # Verification Log
+
+## Current acceptance — December 13, 2026
+
+- [x] Local Agent banner and same-origin image policy, bridge tests, pinned Obscura Linux UI smoke, passphrase format interoperability and tamper rejection.
+- [x] Linux installed `notx start --web DIR`, gateway health, authenticated live local model check, cancellation and STOP. Preview: focus on terms, modal keyboard wrap, Escape, protected reload and wrong-password rejection.
+- [ ] Two exact Project Pack originals, native non-Linux operator sessions, hosted approval, screen reader assessment and independent security sign-off. See [threat model](docs/LOCAL_PROTECTION.md).
+
+## Historical checks (superseded where they differ from the current list)
+
+All entries below describe earlier snapshots, including their then-current remote banner, plaintext-only storage and separate launchers.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Repository baseline and change control
 

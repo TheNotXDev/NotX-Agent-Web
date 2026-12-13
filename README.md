@@ -73,9 +73,21 @@ Onboarding records a preferred provider/model ID and intended permission prefere
 
 ## Security and data boundaries
 
-The Agent remains a separate runtime and owns provider credentials, access policy and emergency stop. NotX Web never receives the provider key. The user pastes only the Agent gateway bearer token into the page; it is held in memory and forwarded through the local same-origin bridge. It is not stored in localStorage/sessionStorage or written to server logs. The bridge checks the loopback Host and same-origin browser requests, serves a restrictive Content Security Policy (same-origin scripts/network, image-only allowance for the current mascot host, no objects/framing/external form posts), and only targets allow-listed Agent routes. Do not expose it publicly.
+<!-- coderabbit-ai-generated:v1 -->
 
-The local prototype stores projects, conversations, notes, model metadata and text attachment content in browser localStorage. Startup and save operations revalidate the allow-listed workspace schema; unknown fields, provider keys, bot tokens and unsafe base URLs are discarded. Provider base URLs containing userinfo, query strings or fragments are rejected. **The stored workspace data is still not encrypted at rest. Do not store highly sensitive content in this prototype.** Local browser storage is not a secure vault or durable database. Exported JSON backups are also plaintext and must be kept private.
+<!-- coderabbit-ai-generated-section:v1:db5de36f0c27a806b6bcee2ee722b367c8bee0fc59080da696b5791b7005c7d1 -->
+
+The Agent owns provider credentials, access and STOP. The page holds the gateway token in memory. The bridge checks loopback Host and same-origin requests, limits API routes and serves a same-origin image, script and connection policy. Keep both services on localhost.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ed77c56964dd39bfb6995bd40b40bcb83a9d0ab9101960167aa183decb8ca5c2 -->
+
+Browser workspace and JSON exports default to plaintext. See [local protection, key management, installation and verification](docs/LOCAL_PROTECTION.md) before enabling optional protection. Independent assessment remains outstanding. The Agent database has a separate lifecycle.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Development docs
 
@@ -104,4 +116,10 @@ GitHub Actions downloads the pinned Linux x86_64 Obscura v0.2.8 release, verifie
 
 ## Asset and licensing notes
 
-The NotX mascot artwork is owner-provided project material and is not granted a public reuse licence by this repository. The current launch banner URL points to the separate NotX Agent repository and has not been proven byte-identical to the originals in the Web Project Pack; the original local mascot assets are inventoried in docs/ASSET_PROVENANCE.md but not yet bundled into this repository. AI provider marks remain the property of their respective owners. Provider marks are text-only until official logo provenance is verified; no third-party provider-logo feed is used.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:972296ffc90863fefdb1028ceccc9f0addf8cbb32f78dea56f944083d01d01d4 -->
+
+The local banner is an unchanged copy from Agent, distinct from the two missing Project Pack originals. See [asset provenance](docs/ASSET_PROVENANCE.md). Mascot artwork remains proprietary. Provider names remain text links.
+
+<!-- /coderabbit-ai-generated:v1 -->

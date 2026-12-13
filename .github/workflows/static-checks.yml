@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches: ["main", "build/**"]
+    branches: ["main", "build/**", "coderabbit/**"]
   pull_request:
     branches: ["main"]
 
@@ -16,6 +16,7 @@ jobs:
           node-version: 22
       - name: Check HTML and JavaScript source
         run: node tests/static-check.mjs
+      - run: node tests/protected-workspace.mjs
 
   bridge-tests:
     strategy:

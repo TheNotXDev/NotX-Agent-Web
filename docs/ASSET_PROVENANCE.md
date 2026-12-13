@@ -12,7 +12,13 @@ This banner is reused as supplied; it is not modified. The uploaded `NotX-Web-Pr
 
 ## Provider logo policy
 
-The Project Pack's `PROVIDER_ASSET_MANIFEST.md` is the controlling product requirement: **official provider assets only**. The current Web branch loads marks from LobeHub's third-party icon collection. Its MIT library license does not, by itself, prove that each file is an official provider-distributed logo or satisfy the owner's provenance requirement. Treat those marks as unverified and non-final.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ab835ba084bf3c2df511c881475c9c429ddfff27fe93ff4e84bb5886c806a38f -->
+
+Only official provider artwork with recorded provenance may be added. The current application uses provider names and links, without a third-party logo feed.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Until each provider's exact logo is verified from an official provider source and recorded with source URL, retrieved date, variant, format, trademark/use conditions and SHA-256, display a text label linked to the provider's official website. Do not substitute invented marks or rely on remote third-party logo delivery for offline operation. Configuration remains a separate action from the provider-site link.
 
@@ -51,4 +57,10 @@ The uploaded `NotX-Web-Project-Pack(1).zip` contains two exact owner-provided or
 | `assets/mascot-originals/notx-mascot-banner-original.png` | 87,912 bytes | WebP | `d2c26512385b4de3be50336f7e7427284f35894bfce1cf4e0f4bc1a89d4c091c` | Verified from source ZIP; not yet bundled in Web repository |
 | `assets/mascot-originals/notx-mascot-portrait-original.png` | 168,204 bytes | WebP | `c703349d9bc398d0534ae1311e173bf5b03ba0b06d2f24749377fc2fd2d711fc` | Verified from source ZIP; not yet bundled in Web repository |
 
-The current launch page still requests `https://raw.githubusercontent.com/TheNotXDev/NotX-Agent/main/assets/notx-readme-banner.webp`. That separately hosted asset is not assumed identical to either Project Pack file. The page therefore still has a remote asset dependency and is not fully offline/self-contained. Do not mark local mascot bundling complete until both exact Project Pack files are added and the launch page uses the bundled banner.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6dfd36de46ccae924a095a0ef20adff26e2e37e3e6091aa9c73475076d9a9e83 -->
+
+Launch and workspace images now use `assets/notx-readme-banner.webp`, SHA-256 `3deb4fe63ddb4766d750c5be0546100e1e425f3abdeb56309dc94e00cda858d5`, copied without transcoding from Agent. The static check verifies this digest. Neither Project Pack original matches; both remain required. Do not relabel this image as either original.
+
+<!-- /coderabbit-ai-generated:v1 -->

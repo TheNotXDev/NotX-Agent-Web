@@ -96,7 +96,7 @@ class BridgeTests(unittest.TestCase):
         response_body=response.read()
         self.assertIn("default-src 'self'",csp)
         self.assertIn("connect-src 'self'",csp)
-        self.assertIn("img-src 'self' https://raw.githubusercontent.com",csp)
+        self.assertIn("img-src 'self'",csp)
         self.assertIn("object-src 'none'",csp)
         self.assertIn("frame-ancestors 'none'",csp)
         script_policy=re.search(r"script-src ([^;]+)",csp)
@@ -235,6 +235,18 @@ class BridgeTests(unittest.TestCase):
             {"Authorization":"Bearer bridge-test-token","Content-Type":"application/json"})
         self.assertEqual(status,400)
         self.assertNotIn("path",received)
+
+    def test_provider_check_and_control_routes_require_json_objects(self):
+        headers = {"Authorization":"Bearer bridge-test-token", "Content-Type":"application/json"}
+        path = "/api/agent/v1/provider/verify"
+        self.assertEqual(self.request("POST", path, "{}", headers)[0], 200)
+        self.assertEqual(received["path"], "/v1/provider/verify")
+        received.clear()
+        for route, body in [(path, '{"model":"other"}'), (path, '[]'),
+                            ("/api/agent/v1/emergency-stop", 'null'),
+                            ("/api/agent/v1/approvals/" + "a"*32, '["decision"]')]:
+            self.assertEqual(self.request("POST", route, body, headers)[0], 400)
+        self.assertFalse(received)
 
     def test_unlisted_api_route_is_closed(self):
         status,body,_=self.request("POST","/api/arbitrary","{}")
