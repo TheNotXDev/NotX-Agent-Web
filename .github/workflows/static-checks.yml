@@ -40,6 +40,25 @@ jobs:
         if: runner.os == 'Windows'
         run: cmd /c start.bat --help
 
+  native-obscura:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check pinned native stdio browser session and exit
+        run: python scripts/check_obscura_session.py
+
   browser-smoke:
     runs-on: ubuntu-latest
     steps:
