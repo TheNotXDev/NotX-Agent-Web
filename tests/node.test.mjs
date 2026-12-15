@@ -593,3 +593,26 @@ test('transient HTTP response with stalled body cancellation still retries',asyn
   assert.equal(run.usage.retries,1)
   assert.equal(calls,2)
 })
+
+test('revised execution retains failed steps and uses successful dependencies',async t=>{
+  const responses=['1/0','8/2','4+1'].map(input=>JSON.stringify({name:'calc',input,plan:['Proposed only']}))
+  responses.push('5')
+  const c=await client(t,{env,transport:async()=>reply(responses.shift())})
+  const r=await c.until(await c.action({type:'run',goal:'Calculate and recover'}),'completed')
+  assert.deepEqual(r.steps.map(s=>[s.id,s.revision,s.status,s.dependsOn,s.recovers]),[
+    [1,1,'failed',[],undefined],[2,2,'completed',[],1],
+    [3,2,'completed',[2],undefined],[4,2,'completed',[3],undefined]])
+  assert.equal(r.usage.tools,3)
+  assert(!r.steps.some(s=>s.title==='Proposed only'))
+})
+test('step status follows approval, denial and emergency stop',async t=>{
+  const c=await client(t)
+  for(const status of ['completed','denied','cancelled']){
+    const id=await c.action({type:'run',goal:'/save note'})
+    const r=await c.until(id,'approval')
+    assert.equal(r.steps[0].status,'approval')
+    await c.action(status==='cancelled'?{type:'stop'}:{type:'decision',id,request:r.pending.id,approve:status==='completed'})
+    assert.equal((await c.until(id,status)).steps[0].status,status)
+  }
+  assert.equal((await c.state()).notes.length,1)
+})

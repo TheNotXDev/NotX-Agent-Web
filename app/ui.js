@@ -125,7 +125,14 @@ function approvalCard(r) {
 }
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
-  if(r.plan)html+='<details data-run="plan-'+r.id+'"><summary>Plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
+  if(r.steps) {
+    const items=r.steps.map(step=>{
+      const link=step.recovers?' · revises #'+step.recovers:step.dependsOn.length?' · after #'+step.dependsOn.join(', #'):''
+      return '<li>'+escapeHTML(step.title)+' · '+escapeHTML(step.status+link)+'</li>'
+    })
+    html+='<details data-run="steps-'+r.id+'"><summary>Execution · revision '+escapeHTML(String(r.steps.at(-1).revision))+' · '+escapeHTML(r.steps.at(-1).status)+'</summary><ol>'+items.join('')+'</ol></details>'
+  }
+  if(r.plan)html+='<details data-run="plan-'+r.id+'"><summary>Proposed plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
   if(r.budget&&r.usage)html+='<small>'+escapeHTML('Tool actions '+r.usage.tools+'/'+r.budget.maxTools+' · Model requests '+r.usage.modelCalls+'/'+r.budget.maxModelCalls+' · Retries '+r.usage.retries+'/'+r.budget.maxRetries)+'</small>'
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
   if(r.pending)html+=approvalCard(r)

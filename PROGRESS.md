@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- A — P03 N01 N02 P06 P07 P16 P15
+- A — N01 N02 P06 P07 P16 P15
 - B — P04 P05 N05 N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
@@ -39,4 +39,8 @@ P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
+## P03 — TESTING
+
 P03 requires verified P02. Acceptance requires structured dependencies, visible milestones, step status, revision and failure recovery within existing run budgets. Recheck CI for each new head.
+
+The executor builds a serial plan incrementally for the one-tool protocol. Dependencies point to completed steps. Recovery creates a new revision and retains the failure. Proposals never authorize work. Local npm test passed 38/38, including recovery and approval state tests, and Chromium passed all five widths. Next is N01.
