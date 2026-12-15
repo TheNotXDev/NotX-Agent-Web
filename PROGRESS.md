@@ -43,4 +43,6 @@ P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (
 
 P03 requires verified P02. Acceptance requires structured dependencies, visible milestones, step status, revision and failure recovery within existing run budgets. Recheck CI for each new head.
 
-The executor builds a serial plan incrementally for the one-tool protocol. Dependencies point to completed steps. Recovery creates a new revision and retains the failure. Proposals never authorize work. Local npm test passed 38/38, including recovery and approval state tests, and Chromium passed all five widths. Next is N01.
+The executor builds a serial plan incrementally for the one-tool protocol. Dependencies point to completed steps. Recovery creates a new revision and retains the failure. Proposals never authorize work. Local npm test passed 38/38, including recovery and approval state tests, and Chromium passed 320 and 390 px before timing out waiting for approval at 768 px. The original pass entry was premature. Next is N01.
+
+The unchanged Chromium retry passed at all five widths. Added assertions for completed calculation and pending approval milestones. The stronger suite also passed all five widths. The original timeout remains unexplained. GitHub runs for b77a0d1 are 49603271261, 49603271370, 49603290867 and 49603290913. Do not transfer results to later commits.
