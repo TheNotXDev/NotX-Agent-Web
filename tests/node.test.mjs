@@ -616,3 +616,20 @@ test('step status follows approval, denial and emergency stop',async t=>{
   }
   assert.equal((await c.state()).notes.length,1)
 })
+
+test('route exact local requests without disclosure and distinguish multi-step intent',async t=>{
+  const prompts=[]
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    prompts.push(JSON.parse(opts.body).messages[0].content)
+    return reply('Answer')
+  }})
+  const ask=async goal=>c.until(await c.action({type:'run',goal}),'completed')
+  assert.equal((await ask('What is (2 + 7)*3?')).answer,'27')
+  assert.match((await ask('Count words: local private text')).answer,/3 words/)
+  await c.until(await c.action({type:'run',goal:'/calc'}),'failed')
+  assert.equal(prompts.length,0)
+  assert.equal((await ask('What is arithmetic?')).strategy,'direct')
+  assert.equal((await ask('Compare options then recommend one')).strategy,'multi-step')
+  assert.match(prompts[0],/Answer directly/)
+  assert.match(prompts[1],/dependent milestones/)
+})

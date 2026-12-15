@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- A — N01 N02 P06 P07 P16 P15
+- A — N02 P06 P07 P16 P15
 - B — P04 P05 N05 N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
@@ -39,10 +39,14 @@ P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
-## P03 — TESTING
+## P03 — IMPLEMENTED
 
 P03 requires verified P02. Acceptance requires structured dependencies, visible milestones, step status, revision and failure recovery within existing run budgets. Recheck CI for each new head.
 
 The executor builds a serial plan incrementally for the one-tool protocol. Dependencies point to completed steps. Recovery creates a new revision and retains the failure. Proposals never authorize work. Local npm test passed 38/38, including recovery and approval state tests, and Chromium passed 320 and 390 px before timing out waiting for approval at 768 px. The original pass entry was premature. Next is N01.
 
 The unchanged Chromium retry passed at all five widths. Added assertions for completed calculation and pending approval milestones. The stronger suite also passed all five widths. The original timeout remains unexplained. GitHub runs for b77a0d1 are 49603271261, 49603271370, 49603290867 and 49603290913. Do not transfer results to later commits.
+
+## N01 — IMPLEMENTED
+
+Requires P03. Local deterministic arithmetic and word counts avoid inference. Other turns use direct or multi-step instructions based on request structure. English intent patterns are heuristic. Existing explicit commands retain permission checks. npm test passed 39/39 including a no-provider-call assertion. Next is N02.
