@@ -1215,3 +1215,17 @@ test('local-only suppresses remote providers, bot polling, connectors and shell'
   await c.action({type:'local',port:11111,name:'local'})
   assert.equal(requests,1)
 })
+
+test('project deletion removes local tasks, attachments and notes while preserving other projects',async t=>{
+  const folder=temp(t),c=await client(t,{folder})
+  const project=await c.action({type:'newProject',name:'Temporary'})
+  await c.action({type:'note',project:'personal',text:'retain me'})
+  await c.action({type:'note',project,text:'purge note'})
+  await c.action({type:'task',project,text:'purge task'})
+  const id=await c.action({type:'run',project,goal:'/stats',attachment:{name:'draft.txt',text:'purge attachment'}})
+  await c.until(id,'completed')
+  await c.action({type:'deleteProject',project})
+  const disk=readFileSync(join(folder,'workspace.json'),'utf8')
+  assert(!disk.includes('purge')&&!disk.includes(project))
+  assert(disk.includes('retain me'))
+})

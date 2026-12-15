@@ -56,6 +56,10 @@ async function refresh(force=false) {
   const signature=version
   if(!force && signature===last)return
   state=data;last=signature
+  for(const cache of [drafts,attachments])for(const key of cache.keys()){
+    const [pid,tid]=key.split('/')
+    if(!state.projects.some(p=>p.id===pid)||(tid&&!state.runs.some(r=>r.thread===tid&&r.project===pid)))cache.delete(key)
+  }
   if(!state.projects.some(p=>p.id===project)||(thread&&!state.runs.some(r=>r.thread===thread))) {
     drafts.delete(draftKey())
     $('goal').value=''
@@ -416,7 +420,7 @@ document.addEventListener('click',async e=>{
         break
       }
       case 'create':case 'note':return edit(action)
-      case 'deleteProject':if(confirm('Delete this project, conversations and notes?'))await act({type:action,project:id});break
+      case 'deleteProject':if(confirm('Delete local project tasks, conversations, attachments and notes? Backups, exports and provider copies remain.'))await act({type:action,project:id});break
       case 'editNote':
       case 'deleteNote':{
         const note=state.notes.find(n=>n.id===id&&n.project===project)
@@ -426,7 +430,7 @@ document.addEventListener('click',async e=>{
           await act({type:action,id,project,version:note.version??0})
         break
       }
-      case 'remove':if(confirm('Delete all local turns in this conversation?')){await act({type:'deleteThread',thread:id});go('Conversations')}break
+      case 'remove':if(confirm('Delete this conversation and its local attachments? Existing notes, exports, backups and provider copies remain.')){await act({type:'deleteThread',thread:id});go('Conversations')}break
       case 'cancel':await act({type:'cancel',id});break
       case 'approve':case 'deny':{
         const r=state.runs.find(x=>x.pending?.id===id)

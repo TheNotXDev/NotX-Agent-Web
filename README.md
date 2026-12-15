@@ -144,3 +144,9 @@ Configure optional credentials in the profile's private .env and restart. Use th
 ### Backup and restore
 
 Finish all runs and schedules and stop the server. Supply NOTX_BACKUP_PASSPHRASE privately through your environment (16 characters minimum). Do not put the passphrase on the command line. Run `node backup.mjs create /path/to/workspace /private/backup.bin` and restore with `node backup.mjs restore /new/workspace /private/backup.bin`. The workspace is the private data directory containing workspace.json. The destination directory must not exist. Remove the passphrase from your environment before launching NotX. Backups include sensitive conversation history. Protect the archive and passphrase separately. The CLI requires filesystem hard links. Restored runs start stopped, with connection settings excluded. Review data and select Resume before starting new work. A JSON export is unencrypted and cannot be used with this restore command.
+
+### Privacy and retention
+
+Set `NOTX_LOCAL_ONLY=1` before startup and omit --terminal for local-only operation. It disables remote models, messaging, browser automation, MCP and terminal access. Only numeric loopback model endpoints can be used. The model server itself can still contact the network. For full isolation, run trusted offline software with external networking disabled.
+
+Use Knowledge for note edits and deletions. The conversation view can delete individual text attachments or the entire thread. Project deletion also removes its tasks, notes and conversations. Saved answers may contain material copied from attachments or notes. Deletion does not erase provider records, messages, exports, backups, files on disk or filesystem recovery data. Review these separately.
