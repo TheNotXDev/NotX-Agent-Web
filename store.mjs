@@ -1,6 +1,42 @@
+import {createHash} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {initial,finish,active,uid,advanceSeries} from './engine.mjs'
+
+function requireValid(condition) {
+  if(!condition)throw Object.assign(Error('Invalid workspace format or checksum. Preserve the file and restore a trusted backup.'),{status:409})
+}
+const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex')
+export function validateState(s) {
+  const id=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
+  requireValid(s&&typeof s.stopped==='boolean'&&id(s.telegram?.thread))
+  for(const [items,max] of [[s.projects,30],[s.runs,150],[s.notes,60]]){
+    requireValid(Array.isArray(items)&&items.length<=max)
+    requireValid(new Set(items.map(x=>x?.id)).size===items.length)
+  }
+  const projects=new Set(s.projects.map(p=>p.id))
+  requireValid(projects.has('personal'))
+  for(const p of s.projects){
+    requireValid((p.id==='personal'||id(p.id))&&typeof p.name==='string')
+    for(const task of p.tasks||[])requireValid(id(task.id)&&Array.isArray(task.history)&&['todo','active','done'].includes(task.status))
+  }
+  for(const n of s.notes)requireValid(id(n.id)&&projects.has(n.project)&&typeof n.text==='string')
+  for(const r of s.runs){
+    requireValid(id(r.id)&&id(r.thread)&&projects.has(r.project)&&['web','telegram'].includes(r.source))
+    requireValid(typeof r.goal==='string'&&Array.isArray(r.events)&&
+      (active(r)||['failed','cancelled','denied','completed','interrupted'].includes(r.status)))
+  }
+  return s
+}
+export function decodeState(text) {
+  const {schema,checksum,...data}=JSON.parse(text)
+  if(schema!==undefined||checksum!==undefined)requireValid(schema===1&&checksum===digest(data))
+  return validateState(data)
+}
+export function encodeState(data) {
+  validateState(data)
+  return JSON.stringify({...data,schema:1,checksum:digest(data)})
+}
 
 // One local writer per data directory. Keep the previous file intact on write errors.
 export function openStore(folder) {
@@ -28,7 +64,7 @@ export function openStore(folder) {
     advanceSeries(next)
     const tmp=file+'.'+uid()+'.tmp'
     try {
-      fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:'wx',flush:true})
+      fs.writeFileSync(tmp,encodeState(next),{mode:0o600,flag:'wx',flush:true})
       fs.renameSync(tmp,file)
     } catch(error) {
       fs.rmSync(tmp,{force:true})
@@ -39,7 +75,11 @@ export function openStore(folder) {
     return result
   }
   try {
-    state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):initial()
+    if(fs.existsSync(file)){
+      const stats=fs.lstatSync(file)
+      requireValid(stats.isFile()&&stats.nlink===1&&stats.size<=64000000)
+      state=decodeState(fs.readFileSync(file,'utf8'))
+    }else state=initial()
     change(s=>{
       for(const r of s.runs) if(active(r)&&r.status!=='scheduled') {
         // An interrupted process cannot measure active time while it was offline.

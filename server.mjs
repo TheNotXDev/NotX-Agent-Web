@@ -5,7 +5,7 @@ import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudget} from './engine.mjs'
-import {openStore} from './store.mjs'
+import {openStore,decodeState} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {browserTool} from './browser.mjs'
 import {connectors} from './integrations.mjs'
@@ -296,7 +296,7 @@ export async function runCli() {
       for(const [name] of files.values())fs.accessSync(path.join(root,name))
       const folder=opts.folder||opts.env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web')
       const file=path.join(folder,'workspace.json')
-      const saved=fs.existsSync(file)&&JSON.parse(fs.readFileSync(file,'utf8')).local
+      const saved=fs.existsSync(file)&&decodeState(fs.readFileSync(file,'utf8')).local
       console.log('Node',process.version,process.platform,'· app assets OK · model',
         (configFor(opts.env)||saved)?'configured':'off','· connectivity not tested')
       return

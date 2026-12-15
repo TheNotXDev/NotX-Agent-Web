@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- E — P14 P17 P18 N19 N20 R08
+- E — P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
@@ -162,3 +162,7 @@ Requires P16. Explicit local outbound Discord messages, one channel, mentions di
 ## N15 — IMPLEMENTED
 
 Requires P16. WhatsApp Business Cloud API text to a configured recipient with separate approval and an acceptance receipt. npm test passed 68/68 and Chromium passed five widths. All outbound integrations used controlled fixtures. No live messages or comments. No delivery or webhook claims. N12 public smoke remains blocked. Next is P14.
+
+## P14 — IMPLEMENTED
+
+Schema 1 retains legacy workspace shape and checks a SHA-256 digest. Legacy files migrate after structural checks. Checksums detect accidental changes only. npm test passed 69/69 including corrupt and unsupported snapshots. Recovery uses P17.

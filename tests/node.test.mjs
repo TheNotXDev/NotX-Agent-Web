@@ -1149,3 +1149,19 @@ test('WhatsApp Cloud API requires approval and reports acceptance, not delivery'
   }
   assert.equal(calls,1)
 })
+
+test('unversioned workspace migrates and corruption or future schemas fail without overwrite',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const folder=temp(t),file=join(folder,'workspace.json')
+  writeFileSync(file,JSON.stringify(initial()))
+  openStore(folder).close()
+  const expected=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(expected.schema,1)
+  assert.equal(expected.checksum.length,64)
+  for(const invalid of [{...expected,schema:2},{...expected,stopped:true},{...initial(),projects:[]}]){
+    writeFileSync(file,JSON.stringify(invalid))
+    assert.throws(()=>openStore(folder),/Invalid workspace/)
+    assert.deepEqual(JSON.parse(readFileSync(file,'utf8')),invalid)
+    assert(!existsSync(join(folder,'writer.lock')))
+  }
+})
