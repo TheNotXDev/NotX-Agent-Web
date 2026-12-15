@@ -38,13 +38,13 @@ Start a separate profile with `node server.mjs --profile study` or `notx-web sta
 
 ## First offline run
 
-Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run history. Try `/save My launch checklist`, review the exact note, approve once, then use `/find launch`. Try `/brief` with a paragraph for extractive key sentences or `/stats` for counts. The attachment control inserts small plain-text files for review. The clock schedules a single run in local time. A missed scheduled run starts on the next launch. Stop all cancels queued, active and scheduled work and persists across restarts. Resume enables new work only.
+Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run history. Try `/save My launch checklist`, review the exact note, approve once, then use `/find launch`. Try `/brief` with a paragraph for extractive key sentences or `/stats` for counts. Attach one small UTF-8 file for an immediate model question, /stats or /brief. The clock schedules one run or 2–30 daily or weekly occurrences in your browser time zone. A failed or cancelled occurrence ends the series. A missed scheduled run starts on the next launch. Stop all cancels queued, active and scheduled work and persists across restarts. Resume enables new work only.
 
 ## Optional AI and internet
 
-Copy `.env.example` to `.env` and edit it locally. Restrict file access to your OS account. Restart after changes. No external requests are required by the default installation. A model is **not bundled**. For offline natural language work, install and start an OpenAI-compatible model server locally with its model weights downloaded. Set NOTX_API_BASE to its base URL ending in /v1, and NOTX_MODEL to its actual model name. The app appends /chat/completions. For a remote endpoint use HTTPS, add NOTX_API_KEY if required, and check provider costs. Choose Providers → Test connection. Each model turn can send the objective, inserted text, up to four earlier completed turns and approved context. Start a new conversation before switching providers if you want a clean context.
+Copy `.env.example` to `.env` and edit it locally. Restrict file access to your OS account. Restart after changes. No external requests are required by the default installation. A model is **not bundled**. For offline natural language work, install and start an OpenAI-compatible model server locally with its model weights downloaded. Set NOTX_API_BASE to its base URL ending in /v1, and NOTX_MODEL to its actual model name. The app appends /chat/completions. For a remote endpoint use HTTPS, add NOTX_API_KEY if required, and check provider costs. Choose Providers → Test connection. Each model turn can send the objective, inserted text, up to eight selected earlier completed turns and approved context. Start a new conversation before switching providers if you want a clean context.
 
-The model can answer directly or propose one tool at a time using a JSON object with name and input. NotX validates tool names, checks permissions and feeds back results and bounded errors. A run snapshots operator-configured budgets at first dispatch; tool actions (including requests awaiting approval), model requests (including retries) and active execution time are tracked across approval phases. Waiting for the operator does not consume active time or reset limits. Active time uses a monotonic process clock; stalled provider calls or response streams cannot hold an execution slot beyond the active timeout. Two runs can execute at once. A final model response is permitted after the last tool if model-request and time budgets remain. Completion still requires checking the actual result; a model answer is not proof of goal acceptance. Pending permissions expire on restart.
+The model can answer directly or propose one tool at a time using a JSON object with name and input. NotX validates tool names, checks permissions and feeds back results and bounded errors. A run snapshots operator-configured budgets at first dispatch; tool actions (including requests awaiting approval), model requests (including retries) and active execution time are tracked across approval phases. Waiting for the operator does not consume active time or reset limits. Active time uses a monotonic process clock; stalled provider calls or response streams cannot hold an execution slot beyond the active timeout. Two runs can execute at once. A final model response is permitted after the last tool if model-request and time budgets remain. Completion still requires checking the actual result; a model answer is not proof of goal acceptance. Pending permissions expire on restart. The first unexecuted proposal may offer Request fresh review in the same workspace. Check all other interrupted actions for side effects before retrying.
 
 Optional per-profile settings in `.env` (restart after changes):
 
@@ -95,7 +95,7 @@ When .env does not specify a model, go to **Providers** and enter the port and m
 
 ### Reproduce the offline model check
 
-For one tested configuration, start a local llama.cpp server with an already downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF file. Replace the example filename with your actual path. A small model can still give inaccurate answers or choose the wrong tool.
+For another configuration, start a local llama.cpp server with an already downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF file. Replace the example filename with your actual path. A small model can still give inaccurate answers or choose the wrong tool.
 
 ```sh
 llama-server -m qwen.gguf -a notx-local-test -c 4096 -np 1 --host 127.0.0.1 --port 18766 --temp 0 --no-webui
@@ -154,3 +154,12 @@ Use Knowledge for note edits and deletions. The conversation view can delete ind
 ### Platform verification
 
 From the checkout run `node tests/platform.mjs` to check the native launcher, a relative path containing spaces, private login, origin checks, health and shutdown. An optional argument selects a separate extracted package. On Termux keep the workspace inside the app's private directory. For WSL2, run the Linux commands inside the distribution and verify localhost forwarding in the Windows browser. On iOS and iPadOS use the browser through an authenticated private tunnel. There is no bundled iOS runtime. On a VPS forward the same port over SSH, leave the server on loopback and protect the launch URL like a password. Never bind the service to a public interface.
+
+## Troubleshooting
+
+- If the private URL stops working, reopen the link from the current process. After ten failed logins, wait a minute. Use a separate browser profile on shared machines.
+- If the port is busy, try `node server.mjs --port 0`. When using a tunnel forward the selected port and use the same host and port in the browser.
+- If the workspace is locked, close the original process. If a checksum fails, preserve the original file, stop all writers and restore a trusted encrypted backup to a new folder.
+- If a model times out or produces malformed actions, check its protocol and context window, reduce history, or choose Answers only. Review all proposed changes manually. Never use a model statement as sole proof of success.
+- If a command cannot find a tool, check that it is on the inherited PATH. Terminal children receive a limited environment. Projects share the selected working directory and OS permissions.
+- A successful doctor check verifies assets and configuration, not live connectivity. See docs/RELEASE_REVIEW.md for verification limits.

@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- G — R11 R12 R13
+- G — R12 R13
 
 ## P03 — IMPLEMENTED
 
@@ -207,3 +207,7 @@ Defensive review covered login, host and origin checks, sensitive tool approvals
 ## R10 — TESTING
 
 Added tests/distribution.sh for end-to-end archive extraction, loopback login, launch, close, package installation and binary invocation. Linux passed the script. Set NOTX_TEST_BROWSER=1 to include Chromium for the release candidate. Next is R11.
+
+## R11 — IMPLEMENTED
+
+Updated configuration, setup, schedules, approvals, backups, troubleshooting, platform limitations and verification instructions. Next is R12.
