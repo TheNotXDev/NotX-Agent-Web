@@ -57,3 +57,7 @@ Data is plain text at `~/.notx-web/workspace.json` by default. Protect this dire
 Run `npm run doctor` for asset and configuration checks and `npm test` for local tests. Optional regression tests for the historical Python bridge use `python -m unittest discover -s tests`. See [legacy notes](docs/LEGACY_WEB.md) for that older workflow. The root index.html and server.py belong to it. Opening that HTML directly does not start the Node agent.
 
 The original NotX mascot in assets/notx.webp is owner supplied. SHA-256 6820269174d65e4d7178da3f4887f49199fb5db6930ed5b33be4f53a27776181.
+
+### Local model setup in the browser
+
+When .env does not specify a model, go to **Providers** and enter the port and model name of a running local server. **Test and save** requests a short response from the keyless loopback endpoint before saving the selection. A configured .env model takes precedence. Only recent turns from the same provider URL and model are eligible for automatic context. Plans in the timeline describe intended actions. Check the event list for actual outcomes.

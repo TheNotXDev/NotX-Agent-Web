@@ -4,7 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {randomBytes} from 'node:crypto'
-import {mutate,execute,check,configFor,complete,finish} from './engine.mjs'
+import {mutate,execute,check,configFor,complete,active} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {startBot} from './telegram.mjs'
 import {terminal} from './terminal.mjs'
@@ -38,12 +38,15 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
-  const config=configFor(env)
-  if(config) config.shell=!!workspace
+  const fixed=configFor(env)
   const store=openStore(folder)
+  const fromLocal=m=>configFor({NOTX_API_BASE:'http://127.0.0.1:'+m.port+'/v1',NOTX_MODEL:m.name})
+  const saved=store.read().local
+  let config=fixed || (saved?fromLocal(saved):null)
+  if(config)config.shell=!!workspace
   const exit=new AbortController(),jobs=new Map()
   const launch=secret(),session=secret()
-  let bot,origin,cookie,closed=false,checking=false
+  let bot,origin,cookie,closed=false,probe=null
   function wake() {
     if(closed)return
     const state=store.read()
@@ -88,21 +91,45 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       }
       check(req.headers.cookie?.split(/; */).includes(cookie),'Open the private URL printed by NotX.',401)
       if(req.method==='GET'&&req.url==='/state') {
+        const tag=store.version()+'-'+bot.state
+        res.setHeader('X-Workspace-Version',tag)
+        if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped}=store.read()
-        return json(200,{runs:runs.map(({claim,context,command,...r})=>r),projects,notes,stopped,
-          model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
+        return json(200,{runs:runs.map(({claim,context,command,provider,...r})=>r),projects,notes,stopped,
+          fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,workspace,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
-      if(data.type==='probe') {
-        check(config,'No model configured.')
-        check(!checking && !store.read().stopped,'Unavailable while stopped or busy.',409)
-        checking=true
+      if(data.type==='stop')probe?.abort()
+      if(['local','disconnect','probe'].includes(data.type)) {
+        check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)
+        const changeAllowed=()=>check(!fixed && !store.read().runs.some(active),'Finish outstanding runs and remove any model settings in .env first.',409)
+        let candidate=config,settings
+        if(data.type!=='probe') {
+          changeAllowed()
+          if(data.type==='disconnect'){
+            store.change(s=>{delete s.local})
+            config=null
+            return json(200,{ok:true})
+          }
+          check(Number.isInteger(data.port)&&data.port>=1024&&data.port<=65535&&data.port!==server.address().port,'Invalid model port.')
+          check(typeof data.name==='string'&&/^[a-zA-Z0-9._:/+-]{1,150}$/.test(data.name),'Check model name.')
+          settings={port:data.port,name:data.name}
+          candidate=fromLocal(settings)
+        }
+        check(candidate,'No model configured.')
+        probe=new AbortController()
         try {
-          await complete(config,[{role:'user',content:'Reply with OK.'}],AbortSignal.any([exit.signal,AbortSignal.timeout(20000)]),transport)
+          await complete(candidate,[{role:'user',content:'Reply with OK.'}],AbortSignal.any([exit.signal,probe.signal,AbortSignal.timeout(20000)]),transport)
+          probe.signal.throwIfAborted()
+          if(settings) {
+            changeAllowed()
+            store.change(s=>{s.local=settings})
+            config={...candidate,shell:!!workspace}
+          }
           return json(200,{ok:true})
-        } finally {checking=false}
+        } finally {probe=null}
       }
       const id=store.change(s=>mutate(s,data))
       wake()

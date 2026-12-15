@@ -172,3 +172,76 @@ test('Telegram adapter exercises getUpdates and sendMessage against fixture',asy
   assert.equal(calls[1][1].chat_id,'42')
   assert.equal(store.read().runs[0].goal,'/calc 2+3')
 })
+test('live loopback HTTP model fixture verifies settings before saving, plan, revisions and disconnect',async t=>{
+  const {createServer}=await import('node:http')
+  let count=0
+  const fixture=createServer(async(req,res)=>{
+    let payload=''
+    for await(const chunk of req)payload+=chunk
+    const data=JSON.parse(payload)
+    if(req.url!=='/v1/chat/completions'||data.model!=='test-local'||req.headers.authorization) {
+      res.writeHead(400);return res.end()
+    }
+    const content=['OK','{"name":"calc","input":"9*8","plan":["Multiply","Check product"]}','72'][count++]
+    res.end(JSON.stringify({choices:[{message:{content}}]}))
+  })
+  await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve))
+  t.after(()=>{fixture.close();fixture.closeAllConnections()})
+  const c=await client(t),port=fixture.address().port
+  assert.equal((await c.post('/action',{type:'local',port,name:'wrong'})).status,502)
+  assert.equal((await c.state()).model,null)
+  await c.action({type:'local',port,name:'test-local'})
+  c.close()
+  const next=await client(t,{folder:c.folder})
+  assert.equal((await next.state()).model,'test-local')
+  const id=await next.action({type:'run',goal:'Find product'})
+  const r=await next.until(id,'completed')
+  assert.deepEqual(r.plan,['Multiply','Check product'])
+  assert.equal(r.answer,'72')
+  await next.action({type:'disconnect'})
+  assert.equal((await next.state()).model,null)
+})
+test('model note search does not disclose notes before approval',async t=>{
+  let n=0
+  const c=await client(t,{env,transport:async(url,opts)=>{
+    if(!n++) {
+      assert(!opts.body.includes('sensitive-item'))
+      return reply('{"name":"find","input":"sensitive"}')
+    }
+    assert(opts.body.includes('sensitive-item'))
+    return reply('Found a note.')
+  }})
+  await c.action({type:'note',project:'personal',text:'sensitive-item'})
+  const id=await c.action({type:'run',goal:'search my notes'})
+  const r=await c.until(id,'approval')
+  assert.equal(n,1)
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  await c.until(id,'completed')
+  assert.equal(n,2)
+})
+test('Telegram owner receives an actual local run result through the shared queue (mock transport)',async t=>{
+  let updates=0
+  const replies=[]
+  const c=await client(t,{env:{TELEGRAM_OWNER_ID:'42',TELEGRAM_BOT_TOKEN:'1:fixture'},transport:async(url,options)=>{
+    if(url.endsWith('sendMessage')) {
+      replies.push(JSON.parse(options.body).text)
+      return Response.json({ok:true,result:true})
+    }
+    return Response.json({ok:true,result:updates++?[]:[{update_id:1,message:{chat:{type:'private',id:42},from:{id:42},text:'/calc 45*2'}}]})
+  }})
+  for(let i=0;i<60&&replies.length<2;i++)await wait(30)
+  assert.equal(replies[1],'completed · 90')
+  assert.equal((await c.state()).runs[0].source,'telegram')
+})
+test('approval from a model cannot execute a terminal command through Telegram',async t=>{
+  const folder=temp(t)
+  const c=await client(t,{env:{...env,TELEGRAM_OWNER_ID:'42',TELEGRAM_BOT_TOKEN:'1:fixture'},workspace:folder,transport:async url=>{
+    if(url.endsWith('getUpdates'))return Response.json({ok:true,result:[{update_id:2,message:{chat:{type:'private',id:42},from:{id:42},text:'Make a file'}}]})
+    if(url.endsWith('sendMessage'))return Response.json({ok:true,result:true})
+    return reply('{"name":"shell","input":"echo test > out.txt"}')
+  }})
+  await wait(80)
+  const run=(await c.state()).runs[0]
+  await c.until(run.id,'failed')
+  assert(!existsSync(join(folder,'out.txt')))
+})

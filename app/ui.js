@@ -30,8 +30,10 @@ function toast(msg) {
   clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>$('toast').hidden=true,4500)
 }
-async function api(route,data) {
-  const res=await fetch(route,{method:data?'POST':'GET',headers:{'X-NotX':'web','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(25000)})
+let version=''
+async function api(route,data,conditional=false) {
+  const res=await fetch(route,{method:data?'POST':'GET',headers:{'X-NotX':'web','X-Workspace-Version':conditional?version:'','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(25000)})
+  if(res.status===204)return null
   const value=await res.json()
   if(res.status===401) {
     $('shell').hidden=true
@@ -40,12 +42,14 @@ async function api(route,data) {
     state=null
   }
   if(!res.ok) throw Error(value.error||'Request failed')
+  if(route==='/state')value.revision=res.headers.get('X-Workspace-Version')
   return value
 }
 async function refresh(force=false) {
   const token=++revision
-  const data=await api('/state')
-  if(token!==revision)return
+  const data=await api('/state',undefined,!force&&!!last)
+  if(token!==revision||!data)return
+  version=data.revision
   const signature=JSON.stringify(data)
   if(!force && signature===last)return
   state=data;last=signature
@@ -78,6 +82,7 @@ function list(runs,empty='No runs in this project yet.') {
 function badge(r){return '<span class="badge '+r.status+'">'+r.status+'</span>'}
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
+  if(r.plan)html+='<details><summary>Plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
   if(r.pending) {
     const title=r.pending.name==='shell'?'Run this command as your OS user in '+escapeHTML(state.workspace)+'? It can change files, install software or access private data. This is not a sandbox.':
@@ -123,15 +128,31 @@ function render() {
     if(thread)view='<div class="row">'+button('go','All conversations','Conversations')+'<div class="spacer"></div>'+button('remove','Delete conversation',thread,'danger')+'</div>'+chain.map(runCard).join('')
     else view=head('Conversations','Open a thread to read its history or continue working.')+list(threads)
   }
-  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+list(runs)
+  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('deleteNote','Delete',n.id)+'</div>')).join('')
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to four recent turns go to the configured server.</p>')
+  if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
   if(page==='Integrations')view=head('Integrations','Optional services for this installation.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div><p>Use a dedicated bot in a private chat. Set TELEGRAM_BOT_TOKEN and your numeric TELEGRAM_OWNER_ID in .env, then restart NotX. Keep the token private.</p><p>Send /help for commands. Review approvals here. Telegram needs internet and a running NotX process. Terminal access stays local.</p>')
   if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. Output stays in local run history.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
   const open=[...document.querySelectorAll('details[open]')].map(d=>d.dataset.run)
+  const old=$('connect')
+  const form=old&&page==='Providers'?new FormData(old):null
   $('view').innerHTML=view
+  if($('connect')) {
+    const f=$('connect')
+    if(form)for(const [k,v] of form)f.elements.namedItem(k).value=v
+    f.onsubmit=async e=>{
+      e.preventDefault()
+      const data=new FormData(f)
+      const submit=f.querySelector('button')
+      submit.disabled=true;submit.textContent='Connecting…'
+      try{await act({type:'local',port:Number(data.get('port')),name:data.get('name').trim()});toast('Local model connected.')}
+      catch(error){toast(error.message)}
+      finally{submit.disabled=false;submit.textContent='Test and save'}
+    }
+  }
   $('after').innerHTML=after
   for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
 }
@@ -179,6 +200,7 @@ document.addEventListener('click',async e=>{
         $('goal').focus()
         break
       case 'retry':$('goal').value=run.goal;$('goal').focus();break
+      case 'disconnect':await act({type:'disconnect'});toast('Local model disconnected.');break
       case 'probe':b.disabled=true;await act({type:'probe'});toast('Model replied.');break
       case 'export':{
         const url=URL.createObjectURL(new Blob([JSON.stringify({projects:state.projects,notes:state.notes,runs:state.runs},null,2)],{type:'application/json'}))

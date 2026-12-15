@@ -20,7 +20,7 @@ export function openStore(folder) {
   function close() {
     if(!closed) {closed=true;fs.rmSync(lock,{force:true})}
   }
-  let state
+  let state,version
   function change(fn) {
     if(closed) throw Error('Workspace closed')
     const next=structuredClone(state)
@@ -29,6 +29,7 @@ export function openStore(folder) {
     fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flush:true})
     fs.renameSync(tmp,file)
     state=next
+    version=uid()
     return result
   }
   try {
@@ -37,6 +38,6 @@ export function openStore(folder) {
       for(const r of s.runs) if(active(r)&&r.status!=='scheduled')
         finish(r,'interrupted','NotX restarted. Review and retry manually.')
     })
-    return {change,read:()=>structuredClone(state),close}
+    return {change,version:()=>version,read:()=>structuredClone(state),close}
   } catch(e){close();throw e}
 }
