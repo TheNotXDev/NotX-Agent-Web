@@ -709,3 +709,23 @@ test('invalid login bursts receive 429 and existing sessions stay usable',async 
   assert.equal((await c.post('/login',{key:'invalid'})).status,429)
   assert.equal((await c.state()).stopped,false)
 })
+
+test('stop and immediate resume cannot revive a late connection or scheduled task',async t=>{
+  let resolveCheck,observed
+  const ready=new Promise(resolve=>{observed=resolve})
+  const c=await client(t,{transport:async(url,opts)=>{
+    assert(url.endsWith('/getMe'))
+    observed(opts.signal)
+    return new Promise(resolve=>{resolveCheck=resolve})
+  }})
+  const id=await c.action({type:'run',goal:'/save later',time:Date.now()+60000})
+  const pending=c.post('/action',{type:'connectTelegram',token:'18:fake-token-for-tests',owner:'42'})
+  const signal=await ready
+  await c.action({type:'stop'})
+  assert(signal.aborted)
+  await c.action({type:'resume'})
+  resolveCheck(Response.json({ok:true,result:{id:18,is_bot:true}}))
+  assert.equal((await pending).status,409)
+  assert.equal((await c.state()).telegramMode,'off')
+  await c.until(id,'cancelled')
+})

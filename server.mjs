@@ -69,7 +69,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     for(const [id,control] of jobs) {
       if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
     }
-    if(state.stopped)return
+    if(state.stopped){probe?.abort();bot?.cancelCheck();return}
     for (const r of state.runs.reverse()) {
       if(jobs.size>=2) break
       if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
@@ -136,7 +136,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,launch,session])
           check(!credential||!data[field].includes(credential),'Remove credentials before saving.')
       }
-      if(data.type==='stop')probe?.abort()
       if(['local','disconnect','probe'].includes(data.type)) {
         check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)
         const changeAllowed=()=>check(!fixed && !store.read().runs.some(active),'Finish outstanding runs and remove any model settings in .env first.',409)

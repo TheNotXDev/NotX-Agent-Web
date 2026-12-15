@@ -51,6 +51,7 @@ export function startBot(store,env,wake,signal,transport=fetch) {
   const send=text=>call('sendMessage',{chat_id:owner,text:text.slice(0,3900),link_preview_options:{is_disabled:true}})
   async function poll() {
     if(signal.aborted)return
+    if(store.queue().stopped){setTimeout(poll,1000).unref();return}
     let delay=500
     try {
       const updates=await call('getUpdates',{offset:store.read().telegram.offset,timeout:3,limit:10,allowed_updates:['message']})
@@ -58,12 +59,14 @@ export function startBot(store,env,wake,signal,transport=fetch) {
       status.state='Connected'
       for(const update of updates) {
         if(signal.aborted)return
+        if(store.queue().stopped)break
         const reply=store.change(s=>receive(s,update,owner))
         wake()
         if(reply && !signal.aborted) await send(reply)
       }
       for(const r of store.read().runs) {
         if(signal.aborted)return
+        if(store.queue().stopped)break
         if(r.source!=='telegram'||r.notified==='retired'||r.notified===r.status||['running','queued'].includes(r.status))continue
         const answer=r.status==='approval'?'Review the request in NotX Web.':r.answer||r.status
         await send(r.status+' · '+answer.slice(0,3700)+(answer.length>3700?'… Open NotX for the rest.':''))
@@ -82,9 +85,10 @@ export function startBot(store,env,wake,signal,transport=fetch) {
 export function telegramManager(store,env,wake,signal,transport=fetch) {
   const fixed=!!(env.TELEGRAM_BOT_TOKEN||env.TELEGRAM_OWNER_ID)
   let client=startBot(store,env,wake,signal,transport)
-  let controller,checking=false
+  let controller,checking=null
   return {
     get state(){return client.state},
+    cancelCheck(){checking?.abort()},
     get mode(){return fixed?'environment':controller?'session':'off'},
     async configure(data) {
       check(!fixed,'Telegram is managed in .env.',409)
@@ -109,24 +113,25 @@ export function telegramManager(store,env,wake,signal,transport=fetch) {
       const {token,owner}=data
       check(validOwner(owner),'Enter your positive numeric Telegram user ID.')
       check(typeof token==='string'&&/^\d{1,16}:[\w-]{15,150}$/.test(token),'Check the bot token format.')
-      checking=true
+      checking=new AbortController()
+      const verification=AbortSignal.any([signal,checking.signal,AbortSignal.timeout(10000)])
       try {
         const reply=await transport('https://api.telegram.org/bot'+token+'/getMe',{
-          method:'POST',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])
+          method:'POST',redirect:'error',signal:verification
         })
         const body=await reply.json()
         check(reply.ok&&body.ok&&body.result?.is_bot&&String(body.result.id)===token.split(':')[0],
           'Telegram did not verify this bot.',400)
-        check(!signal.aborted&&!store.read().stopped,'Connection cancelled.',409)
+        check(!verification.aborted&&!store.read().stopped,'Connection cancelled.',409)
         const pending=new AbortController()
         client=startBot(store,{TELEGRAM_BOT_TOKEN:token,TELEGRAM_OWNER_ID:owner},wake,
           AbortSignal.any([signal,pending.signal]),transport)
         controller=pending
       } catch(e) {
-        if(e.status===409)check(false,'Connection cancelled.',409)
+        if(checking.signal.aborted||e.status===409)check(false,'Connection cancelled.',409)
         if(e.status===400)check(false,'Telegram did not verify this bot.',400)
         check(false,'Telegram unavailable. Check your internet connection and bot settings.',502)
-      } finally {checking=false}
+      } finally {checking=null}
     }
   }
 }
