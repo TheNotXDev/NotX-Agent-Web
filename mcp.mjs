@@ -53,7 +53,7 @@ export function mcpClient(env,transport=fetch) {
       check(args&&typeof args==='object'&&!Array.isArray(args),'Expected a JSON object.')
     }
     try {
-      const init=await rpc('initialize',{protocolVersion:protocol,capabilities:{},clientInfo:{name:'notx-agent-web',version:'0.2.0'}})
+      const init=await rpc('initialize',{protocolVersion:protocol,capabilities:{},clientInfo:{name:'notx-agent-web',version:'0.3.0-rc.1'}})
       check(init.protocolVersion===protocol&&init.capabilities?.tools,'Incompatible MCP server.')
       headers['MCP-Protocol-Version']=protocol
       await rpc('notifications/initialized',{},true)

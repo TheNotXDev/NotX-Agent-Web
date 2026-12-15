@@ -1,6 +1,6 @@
 {
   "name": "notx-agent-web",
-  "version": "0.2.0",
+  "version": "0.3.0-rc.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -34,6 +34,7 @@
     "terminal.mjs",
     "start.sh",
     "start.bat",
+    "docs/RELEASE_REVIEW.md",
     "QUICKSTART-HI.md"
   ]
 }

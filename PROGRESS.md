@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- G — R12 R13
+- G — R13
 
 ## P03 — IMPLEMENTED
 
@@ -211,3 +211,7 @@ Added tests/distribution.sh for end-to-end archive extraction, loopback login, l
 ## R11 — IMPLEMENTED
 
 Updated configuration, setup, schedules, approvals, backups, troubleshooting, platform limitations and verification instructions. Next is R12.
+
+## R12 — IMPLEMENTED
+
+Candidate version 0.3.0-rc.1. Offline npm ci and tests/distribution.sh passed on Linux including install and executable checks. No release or registry publication. Next is R13.

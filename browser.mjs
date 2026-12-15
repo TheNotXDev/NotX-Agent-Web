@@ -51,7 +51,7 @@ export function browserTool(env) {
       return text
     }
     try {
-      const init=await rpc('initialize',{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'notx-web',version:'0.2.0'}})
+      const init=await rpc('initialize',{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'notx-web',version:'0.3.0-rc.1'}})
       check(init.serverInfo?.name==='obscura-mcp'&&init.serverInfo.version==='0.2.8','Expected Obscura 0.2.8.')
       await rpc('notifications/initialized',{},true)
       await call('navigate',{url:url.href})
