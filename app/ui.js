@@ -145,6 +145,10 @@ function runCard(r) {
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
   if(r.pending)html+=approvalCard(r)
   if(r.status==='running'||r.status==='queued')html+='<p role="status" class="working">'+escapeHTML(r.events.at(-1).label)+'</p>'
+  if(r.responseSource==='model')html+='<small>Model response · review claims against the recorded actions.</small>'
+  for(const item of r.evidence||[])html+='<small>'+escapeHTML(item.kind==='command'?
+    'Command exit '+(item.exit??item.signal??'unavailable')+(item.testsPassed?' · passing test summary detected':''):
+    'File content verified · '+item.operation)+'</small>'
   if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+button('download','Save as text',r.id,'flat')+'</div>'
   html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
   if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')

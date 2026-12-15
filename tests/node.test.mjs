@@ -823,3 +823,13 @@ test('source patch preflights all files and requires separate approval for write
   assert.match((await c.until(id,'completed')).answer,/Tests have not run/)
   for(const file of files)assert.equal(readFileSync(join(patchRoot,file),'utf8'),'const x = 2;\r\n')
 })
+
+test('unverified model completion claims do not become successful runs',async t=>{
+  const responses=['All tests passed.', 'I updated the files.']
+  const c=await client(t,{env,transport:async()=>reply(responses.shift())})
+  for(const goal of ['Check tests','Fix it']){
+    const r=await c.until(await c.action({type:'run',goal}),'failed')
+    assert.match(r.answer,/without matching verification/)
+    assert.equal(r.usage.tools,0)
+  }
+})

@@ -525,6 +525,15 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
           delete x.approved
           x.private=true
           record(x,(result.ok?'Succeeded · ':'Failed · ')+name)
+          x.evidence??=[]
+          if(name==='shell') {
+            const testsPassed=result.ok&&result.code===0&&
+              (/\bpass [1-9]\d*\b/i.test(result.output)&&/\bfail 0\b/i.test(result.output)||
+               /Ran [1-9]\d* tests?[\s\S]*\nOK\s*$/.test(result.output))
+            x.evidence.push({kind:'command',ok:result.ok,exit:result.code,signal:result.signal,testsPassed})
+          }
+          if(result.ok&&(name==='create'||(['edit','patch'].includes(name)&&r.approved.digest)))
+            x.evidence.push({kind:'file',ok:true,operation:name})
           if((name==='edit'||name==='patch')&&result.ok&&!r.approved.digest) {
             x.pending={id:uid(),name,input,direct,...result.output}
             pauseActive(x)
@@ -548,6 +557,13 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         if(x.claim!==claim || x.status!=='running'||current.stopped) return false
         checkTime(x)
         if(action.answer) {
+          const claimsTests=/\b(?:tests?|checks?|suite)\s+(?:all\s+)?(?:passed|succeeded|green)\b|\b(?:ran|executed) (?:the |all )?tests?\b/i.test(action.answer)
+          const claimsWrite=/\bI(?:'ve| have)? (?:created|wrote|modified|updated|edited|patched|deleted) (?:the |a |your )?(?:files?|code|repository)\b/i.test(action.answer)
+          if(claimsWrite&&!x.evidence?.some(e=>e.kind==='file'&&e.ok) ||
+             claimsTests&&!x.evidence?.some(e=>e.kind==='command'&&e.ok&&e.exit===0&&e.testsPassed)) {
+            return finish(x,'failed','The model reported work without matching verification. Review the run history.')
+          }
+          x.responseSource='model'
           if(x.steps)beginStep(x,'Return model response')
           record(x,'Model returned a response')
           finish(x,'completed',action.answer)
