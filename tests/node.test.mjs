@@ -801,3 +801,25 @@ test('local code index refreshes changed sources and omits hidden and vendor tre
   writeFileSync(join(codeRoot,'src','a.js'),'export const changed=true')
   assert.match(await search(),/No matches/)
 })
+
+test('source patch preflights all files and requires separate approval for writes',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const patchRoot=temp(t),c=await client(t,{patchRoot})
+  const files=['a.js','a.test.js']
+  for(const file of files)writeFileSync(join(patchRoot,file),'const x = 1;\r\n')
+  const changes=files.map(file=>({file,find:'x = 1',replace:'x = 2'}))
+  const read=async items=>{
+    const id=await c.action({type:'run',goal:'/patch '+JSON.stringify(items)})
+    const first=await c.until(id,'approval')
+    await c.action({type:'decision',id,request:first.pending.id,approve:true})
+    return id
+  }
+  await c.until(await read([changes[0],{...changes[1],file:'../unsafe.js'}]),'failed')
+  const id=await read(changes)
+  const preview=await c.until(id,'approval')
+  assert.match(preview.pending.before,/\+x = 2/)
+  for(const file of files)assert.equal(readFileSync(join(patchRoot,file),'utf8'),'const x = 1;\r\n')
+  await c.action({type:'decision',id,request:preview.pending.id,approve:true})
+  assert.match((await c.until(id,'completed')).answer,/Tests have not run/)
+  for(const file of files)assert.equal(readFileSync(join(patchRoot,file),'utf8'),'const x = 2;\r\n')
+})

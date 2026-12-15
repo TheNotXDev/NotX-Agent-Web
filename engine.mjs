@@ -88,6 +88,7 @@ export const tools={
   shell: ['Run local command',null],
   list: ['List local text files',null],
   read: ['Read local text file',null],
+  patch: ['Review source changes',null],
   code: ['Search source code',null],
   edit: ['Review text replacement',null],
   create: ['Create a new local text file',null],
@@ -100,6 +101,7 @@ export const tools={
 const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
+  if(name==='patch'){check(local?.patch&&source==='web','Enable --patch locally.');return true}
   if(name==='code'){check(local?.code&&source==='web'&&direct,'Use /code locally with --code enabled.');return true}
   if(name==='shell')check(local?.shell && source==='web','Start with --terminal and request the command locally.')
   if(fileActions.has(name))check(local?.files && source==='web','Start with --files and request this locally.')
@@ -235,7 +237,7 @@ export function mutate(s,a) {
       }
       if(a.approve!==true) return finish(r,'denied','Permission denied.')
       record(r,'Approved · '+name)
-      if (['shell','code','list','read','create','edit'].includes(name)) {
+      if (['shell','patch','code','list','read','create','edit'].includes(name)) {
         check(r.source==='web' && !s.stopped)
         stepStatus(r,'queued')
         r.approved={name,input,direct,digest:r.pending.digest}
@@ -324,7 +326,7 @@ export async function complete(config,messages,signal,transport=fetch) {
   return content
 }
 function localAction(goal,inspect=false) {
-  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
+  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
   if(cmd) {
     const name=cmd[1].toLowerCase()
     return {name,input:name==='list'?'.':inspect?cmd[2]:clean(cmd[2])}
@@ -422,6 +424,7 @@ async function choose(s,r,config,requestModel) {
     ? ' Break the objective into dependent milestones. Include the remaining public plan with tool requests and revise it after errors.'
     : ' Answer directly if possible. Only request a tool when it improves correctness or is necessary for the objective.'
   if(r.source==='web') {
+    if(config.patch) rules+=' You may propose patch for user-reviewed bug fixes, refactors or regression tests. Input is a JSON string encoding an array of up to six {file,find,replace} string objects, one unique exact match per existing top-level source file. Use only known source text. Never assume tests ran.'
     if(config.shell) rules+=' You may propose shell (a single command). Never ask to reveal secrets.'
     if(config.files) rules+=' Available: list (input "."), read (open one local filename), create (filename, newline, content). Only plain txt, csv, json and md files in the chosen folder. Never overwrite.'
     if(config.shell||config.files) rules+=' These actions require approval and you can only see the results if the user shares them.'
@@ -511,9 +514,9 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
       checkTime(r)
       if(r.approved) {
         const {name,input,direct}=r.approved
-        check(name==='shell'||name==='code'||fileActions.has(name),'Local action disabled.')
+        check(name==='shell'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
         requiresApproval(name,r.source,direct,local)
-        const result=name==='code'?{ok:true,output:local.code.search(input)}:name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
+        const result=name==='patch'?local.patch.run(input,r.approved.digest):name==='code'?{ok:true,output:local.code.search(input)}:name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
         signal.throwIfAborted()
         return await store.change(current=>{
           const x=mustRun(current,id)
@@ -522,7 +525,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
           delete x.approved
           x.private=true
           record(x,(result.ok?'Succeeded · ':'Failed · ')+name)
-          if(name==='edit'&&result.ok&&!r.approved.digest) {
+          if((name==='edit'||name==='patch')&&result.ok&&!r.approved.digest) {
             x.pending={id:uid(),name,input,direct,...result.output}
             pauseActive(x)
             x.status='approval'
@@ -530,7 +533,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
             record(x,'Review replacement before writing')
             return
           }
-          if(direct) return finish(x,result.ok?'completed':'failed',result.output)
+          if(direct||name==='patch') return finish(x,result.ok?'completed':'failed',result.output)
           x.pending={id:uid(),name:'share',tool:name,input,...result}
           pauseActive(x)
           x.status='approval'
@@ -556,7 +559,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         if(action.plan?.length) {
           x.plan=action.plan
           for(const item of action.plan)record(x,'Proposed · '+item)
-        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
+        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','patch','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
         beginStep(x,tools[name][0])
         record(x,tools[name][0])
         if(name==='edit')check(action.direct,'Only explicit /edit requests can replace files.')

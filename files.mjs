@@ -9,7 +9,8 @@ const reserved=/^(con|prn|aux|nul|com\d|lpt\d)\s*\./i
 const valid=name=>allowed.test(name)&&!reserved.test(name)&&!/^workspace\.json$/i.test(name)
 const max=24000
 
-export function fileTools(directory) {
+const sourceName=/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,110}\.(?:[cm]?[jt]sx?|py|go|rs|java|html|css)$/
+export function fileTools(directory,sourceOnly=false) {
   const root=fs.realpathSync(directory)
   const identity=fs.statSync(root)
   check(identity.isDirectory(),'Choose an existing folder.')
@@ -32,10 +33,10 @@ export function fileTools(directory) {
     }
 
     const [file,...lines]=input.split(/\r?\n/)
-    check(valid(file),'Use a plain .txt, .md, .csv or .json filename in the chosen folder.')
+    check(sourceOnly?sourceName.test(file)&&!reserved.test(file):valid(file),'Use a plain .txt, .md, .csv or .json filename in the chosen folder.')
     const target=path.join(root,file)
     if(name==='edit') {
-      const text=lines.join('\n')
+      const text=sourceOnly?input.slice(input.indexOf('\n')+1):lines.join('\n')
       check(text.trim()&&!text.includes('\0')&&Buffer.byteLength(text)<=max,'Include replacement text.')
       const previous=use('snapshot',file)
       if(!expected)return {before:previous.text,digest:previous.digest}
@@ -54,7 +55,7 @@ export function fileTools(directory) {
       } finally {fs.rmSync(tmp,{force:true})}
     }
     if(name==='create') {
-      const text=lines.join('\n')
+      const text=sourceOnly?input.slice(input.indexOf('\n')+1):lines.join('\n')
       check(text.trim() && !text.includes('\0') && Buffer.byteLength(text)<=max,
         'Add the file contents on the next line.')
       let fd
@@ -94,4 +95,41 @@ export function fileTools(directory) {
     try{return {ok:true,output:use(name,input,expected)}}
     catch(e){return {ok:false,output:e.status?e.message:'File unavailable. Check name and permissions.'}}
   }}
+}
+
+// A patch has one exact replacement per file. Preflight the entire batch before writing.
+// Each rename is atomic. Cross-file atomicity is not guaranteed by the filesystem.
+export function patchTools(directory) {
+  const files=fileTools(directory,true)
+  function run(input,expected) {
+    let changes
+    try{changes=JSON.parse(input)}catch{check(false,'Use a JSON array of replacements.')}
+    check(Array.isArray(changes)&&changes.length>0&&changes.length<=6,'Choose one to six source files.')
+    const names=new Set()
+    const edits=changes.map(change=>{
+      const {file,find,replace}=change||{}
+      check(typeof file==='string'&&sourceName.test(file)&&!names.has(file.toLowerCase()),'Use a unique top-level source filename.')
+      names.add(file.toLowerCase())
+      check(typeof find==='string'&&find&&typeof replace==='string'&&find!==replace,'Specify an exact change.')
+      const read=files.run('snapshot',file)
+      check(read.ok,'Cannot read '+file+'.')
+      const {text,digest}=read.output
+      const at=text.indexOf(find)
+      check(at>=0&&at===text.lastIndexOf(find),'Expected exactly one match in '+file+'.')
+      const next=text.slice(0,at)+replace+text.slice(at+find.length)
+      check(next.trim()&&!next.includes('\0')&&next.length<=12000&&Buffer.byteLength(next)<=max,'Invalid replacement in '+file+'.')
+      return {file,digest,next,preview:'--- '+file+'\n-'+find.replaceAll('\n','\n-')+'\n+'+replace.replaceAll('\n','\n+')}
+    })
+    const digest=createHash('sha256').update(JSON.stringify(edits)).digest('hex')
+    if(!expected)return {ok:true,output:{digest,before:edits.map(e=>e.preview).join('\n')}}
+    check(expected===digest,'Source changed. Preview again.')
+    const results=[]
+    for(const edit of edits){
+      const result=files.run('edit',edit.file+'\n'+edit.next,edit.digest)
+      results.push(result.output)
+      if(!result.ok)return {ok:false,output:'Stopped. Review earlier replacements and backups.\n'+results.join('\n')}
+    }
+    return {ok:true,output:results.join('\n')+'\nVerify with the project test command. Tests have not run.'}
+  }
+  return {root:files.root,run}
 }

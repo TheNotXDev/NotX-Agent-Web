@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- B — N06 N17 N07 N08 N18
+- B — N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
@@ -81,3 +81,7 @@ Requires P16. The explicit web /edit command previews before and after content, 
 ## N05 — IMPLEMENTED
 
 Requires P05. Evaluated Git and ripgrep availability. Ctags was absent. A dependency-free bounded lexical scan works on non-Git folders, caches by file identity and marks probable symbols and imports. npm test passed 48/48 and focused indexing retest passed after adding line limits. Next is N06.
+
+## N06 — IMPLEMENTED
+
+Requires N05 and P05. The optional --patch capability handles short exact changes across existing top-level source and test files. Two decisions guard reading and writing. npm test passed 49/49 including traversal rejection and a two-file change. Multi-file replacement is not transactional. Real model code generation and regression quality remain unverified. Next is N17.

@@ -8,7 +8,7 @@ import {mutate,execute,check,configFor,complete,active,finish,executionBudget} f
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {codeIndex} from './code.mjs'
-import {fileTools} from './files.mjs'
+import {fileTools,patchTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
@@ -34,18 +34,19 @@ async function body(req) {
   return data
 }
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
-  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,transport=fetch}={}) {
+  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
   if(workspace) {
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
   const local={
+    patch:patchRoot?patchTools(patchRoot):null,
     code:codeRoot?codeIndex(codeRoot):null,
     files:filesRoot?fileTools(filesRoot):null,
     shell:workspace?(cmd,sig)=>terminal(cmd,workspace,sig):null
   }
-  const capabilities={shell:!!workspace,files:!!local.files}
+  const capabilities={patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const fixed=configFor(env)
   const budget=executionBudget(env)
   const store=openStore(folder)
@@ -53,7 +54,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(local.code?[local.code.root]:[])])).digest('hex')
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -125,7 +126,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style}=store.read()
         return json(200,{runs:runs.map(({claim,context,approved,command,provider,phaseStarted,...r})=>r),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
@@ -206,13 +207,14 @@ export async function runCli() {
     const args=process.argv.slice(2)
     if(args[0]==='start')args.shift()
     if(args.includes('--help')) {
-      console.log('notx-web [start] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--port <number>]')
+      console.log('notx-web [start] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
       return
     }
     const opts={}
     while(args.length) {
       const arg=args.shift()
       if(arg==='--terminal') opts.workspace=fs.realpathSync(args.shift())
+      else if(arg==='--patch') opts.patchRoot=fs.realpathSync(args.shift())
       else if(arg==='--code') opts.codeRoot=fs.realpathSync(args.shift())
       else if(arg==='--files') opts.filesRoot=fs.realpathSync(args.shift())
       else if(arg==='--port') opts.port=Number(args.shift())
@@ -239,6 +241,7 @@ export async function runCli() {
     }
     if(opts.check) {
       executionBudget(opts.env)
+      if(opts.patchRoot)patchTools(opts.patchRoot)
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)
       if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')

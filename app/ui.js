@@ -95,6 +95,7 @@ const toolHelp={
   find:'Enter a search term after /find.',
   list:'List supported files in the selected folder.',
   read:'Example: /read checklist.md',
+  patch:'Use /patch with a JSON array of file, find and replace entries.',
   code:'Search declarations, imports and source lines with /code query.',
   edit:'Use /edit filename.md, then a new line and the full replacement. Review before writing.',
   create:'Use /create checklist.md, then a new line with the file contents. Use Shift+Enter on desktop.',
@@ -117,12 +118,14 @@ function approvalCard(r) {
     save:'Save this note to the project?',
     list:'List text files in '+escapeHTML(state.filesRoot)+'?',
     read:'Read the file in '+escapeHTML(state.filesRoot)+'?',
+    patch:(r.pending.digest?'Apply these changes and save backups in ':'Read these files to preview proposed changes in ')+escapeHTML(state.patchRoot)+'?',
     code:'Index and search supported source files under '+escapeHTML(state.codeRoot)+' locally?',
     edit:r.pending.digest?'Replace the file and keep a private backup in the folder?':'Read the current file for a local comparison? This step makes no changes.',
     create:'Create this file in '+escapeHTML(state.filesRoot)+'? Existing files will not be overwritten.',
     find:r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send these matching notes to your Telegram chat?':
       'Share the following notes with '+model+' for this run?'+(r.source==='telegram'?' The response goes to Telegram.':'')
   }[name]
+  if(name==='patch'&&r.pending.digest)return '<div class="review"><strong>'+title+'</strong><pre dir="ltr">'+escapeHTML(r.pending.before)+'</pre><p>Each file is replaced separately. A failure can leave earlier changes in place.</p><div class="row">'+button('approve','Apply patch',id,'primary')+button('deny','Deny',id)+'</div></div>'
   const comparison=r.pending.digest?'<h4>Before</h4><pre>'+escapeHTML(r.pending.before)+'</pre><h4>After · '+escapeHTML(input.split('\n')[0])+'</h4>':''
   return '<div class="review"><strong>'+title+'</strong>'+comparison+'<pre dir="ltr">'+escapeHTML(comparison?input.slice(input.indexOf('\n')+1):input)+'</pre>'+
     (name==='find'?'<pre>'+escapeHTML(output)+'</pre>':'')+
@@ -180,7 +183,7 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
