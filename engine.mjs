@@ -263,12 +263,23 @@ export function mutate(s,a) {
     default: check(false)
   }
 }
+function inferenceLimits(env) {
+  function limit(name,fallback,min,max) {
+    const value=env[name]
+    if(!value)return fallback
+    check(/^\d+$/.test(value)&&Number(value)>=min&&Number(value)<=max,'Invalid '+name)
+    return Number(value)
+  }
+  return {historyChars:limit('NOTX_HISTORY_CHARS',12000,0,24000),
+    toolChars:limit('NOTX_TOOL_CHARS',32000,4096,64000),
+    outputTokens:limit('NOTX_OUTPUT_TOKENS',undefined,64,32768)}
+}
 export function configFor(env) {
   if (!env.NOTX_MODEL || !env.NOTX_API_BASE) return null
   const u=new URL(env.NOTX_API_BASE)
   check(!u.search&&!u.hash&&!u.username&&!u.password &&
     (u.protocol==='https:' || (u.protocol==='http:' && ['127.0.0.1','[::1]','localhost'].includes(u.hostname))), 'Use HTTPS or a local model.')
-  return {url:u.href.replace(/\/$/,'')+'/chat/completions',model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
+  return {...inferenceLimits(env),url:u.href.replace(/\/$/,'')+'/chat/completions',model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
 }
 // Bound provider I/O even when an adapter ignores AbortSignal.
 async function abortable(signal,operation) {
@@ -293,7 +304,7 @@ export async function complete(config,messages,signal,transport=fetch) {
   if(config.key) headers.Authorization='Bearer '+config.key
   const res=await abortable(signal,async()=>{
     const response=await transport(config.url,{method:'POST',headers,redirect:'error',signal,
-      body:JSON.stringify({model:config.model,messages,stream:false})})
+      body:JSON.stringify({model:config.model,messages,stream:false,max_tokens:config.outputTokens})})
     if(signal.aborted) {
       // A late response cannot dispatch a tool or overwrite a terminal run.
       if(response.body)void response.body.cancel().catch(()=>{})
@@ -366,12 +377,14 @@ function conversationHistory(s,r,config) {
     const overlap=[...words(x.goal)].filter(word=>query.has(word)).length
     return {x,index,constraints,score:(index===0?10000:0)+(constraints.length?1000:0)+overlap*10-index/100}
   }).sort((a,b)=>b.score-a.score)
-  let available=12000
+  let available=config.historyChars??12000
+  const used=new Set()
   const selected=[]
   for(const {x,index,constraints} of ranked) {
     if(selected.length===8||available<100)break
     const goal=index>1&&constraints.length?constraints.join(' '):x.goal
-    if(goal.length+50>available)continue
+    if(goal.length+50>available||used.has(x.goal))continue
+    used.add(x.goal)
     const answer=compact(x.answer,Math.min(available-goal.length,index===0?2000:800))
     selected.push({goal,answer,index})
     available-=goal.length+answer.length
@@ -384,10 +397,9 @@ function compact(text,limit) {
   const tail=Math.floor(limit/4)
   return text.slice(0,limit-tail-marker.length)+marker+text.slice(-tail)
 }
-function toolContext(context) {
+function toolContext(context,available=32000) {
   // Preserve the latest observation. Mark omitted or shortened older observations.
   const pairs=[]
-  let available=32000
   for(const step of [...context].reverse()){
     const action=JSON.stringify({name:step.name,input:step.input})
     if(action.length+100>available)break
@@ -432,9 +444,10 @@ async function choose(s,r,config,requestModel) {
   const messages=[{role:'system',content:rules}]
   for(const item of history) messages.push({role:'user',content:item.goal},{role:'assistant',content:item.answer.slice(0,3000)})
   messages.push({role:'user',content:r.goal})
-  const observations=toolContext(r.context)
+  const observations=toolContext(r.context,config.toolChars)
   if(observations.length<2*r.context.length)messages[0].content+=' Earlier tool observations omitted. Do not repeat side effects.'
   messages.push(...observations)
+  check(!r.context.length||observations.length,'Tool context limit too small. Increase NOTX_TOOL_CHARS.')
   const answer=await requestModel(messages)
   const candidate=answer.match(/^```(?:json)?\s*([\s\S]+?)\s*```$/i)?.[1]||answer
   if(candidate.startsWith('{')) {
@@ -467,6 +480,7 @@ async function boundedModelRequest(store,id,claim,config,messages,signal,transpo
         record(r,'Retrying transient model failure')
       }
       r.usage.modelCalls++
+      r.usage.inputChars=(r.usage.inputChars||0)+messages.reduce((n,m)=>n+m.content.length,0)
     })
     signal.throwIfAborted()
     try {

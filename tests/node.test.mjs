@@ -833,3 +833,18 @@ test('unverified model completion claims do not become successful runs',async t=
     assert.equal(r.usage.tools,0)
   }
 })
+
+test('inference limits suppress history and cap output without disclosing local credentials',async t=>{
+  for(const key of ['NOTX_HISTORY_CHARS','NOTX_TOOL_CHARS','NOTX_OUTPUT_TOKENS'])
+    assert.throws(()=>configFor({...env,[key]:'-1'}),new RegExp(key))
+  let body
+  const c=await client(t,{env:{...env,NOTX_HISTORY_CHARS:'0',NOTX_OUTPUT_TOKENS:'256'},transport:async(_,opts)=>{
+    body=JSON.parse(opts.body)
+    return reply('Answer')
+  }})
+  const first=await c.until(await c.action({type:'run',goal:'Earlier question'}),'completed')
+  const r=await c.until(await c.action({type:'run',goal:'New question',thread:first.thread}),'completed')
+  assert.equal(body.messages.length,2)
+  assert.equal(body.max_tokens,256)
+  assert.equal(r.usage.inputChars,body.messages.reduce((n,m)=>n+m.content.length,0))
+})

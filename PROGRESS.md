@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- B — N07 N08 N18
+- B — N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
@@ -89,3 +89,7 @@ Requires N05 and P05. The optional --patch capability handles short exact change
 ## N17 — IMPLEMENTED
 
 Requires N06 and P04. Runtime records exit codes, recognized passing summaries and file verification separately from model text. Common unsupported English completion claims fail closed. This heuristic can misclassify quotations and cannot prove arbitrary claims or detect falsified command output. npm test passed 50/50. Next is N07.
+
+## N07 — IMPLEMENTED
+
+Requires P06. Limits for history, tool results and optional provider max_tokens are configurable. Duplicate previous goals are compacted and input characters measured. npm test passed 51/51. Provider cache savings and model routing have not been benchmarked. Next is N08.

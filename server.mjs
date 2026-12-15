@@ -50,7 +50,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const fixed=configFor(env)
   const budget=executionBudget(env)
   const store=openStore(folder)
-  const fromLocal=m=>configFor({NOTX_API_BASE:'http://127.0.0.1:'+m.port+'/v1',NOTX_MODEL:m.name})
+  const fromLocal=m=>configFor({...env,NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+'/v1',NOTX_MODEL:m.name})
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
