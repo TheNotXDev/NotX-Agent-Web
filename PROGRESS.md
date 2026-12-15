@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- G — R09 R10 R11 R12 R13
+- G — R10 R11 R12 R13
 
 ## P03 — IMPLEMENTED
 
@@ -199,3 +199,7 @@ Next is R07. All platform claims require evidence from the current candidate.
 ## R07 — IMPLEMENTED
 
 Linux x64 Node 24.22.3. node tests/benchmark.mjs measured six simultaneous 40 ms provider fixture calls in 507 ms before queue wake-up on slot release and 200–206 ms in two subsequent samples. Startup 12–25 ms, local calculation median 11–12 ms, state after 20 turns about 18.7 KB and process RSS about 67 MiB. Small synthetic workload only. Next is R09.
+
+## R09 — TESTING
+
+Defensive review covered login, host and origin checks, sensitive tool approvals, credential handling, subprocess and provider boundaries, cancellation, backups and storage validation. Fixed known configured credentials persisting through local outputs and model echoes. Added regression checking disk and API. npm test passed 73/73. npm audit --omit=dev reported no package advisories and no third-party production dependencies. Further findings and release limits are recorded in docs/RELEASE_REVIEW.md. Next is R10.

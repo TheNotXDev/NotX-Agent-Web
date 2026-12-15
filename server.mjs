@@ -54,7 +54,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
+  const launch=secret(),session=secret()
+  const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
+    env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
+  const sensitive=value=>typeof value==='string'&&credentials.some(token=>value.includes(token))
   const local={
+    sensitive,
     integrations:localOnly?{}:connectors(env,transport),
     browser:localOnly?null:browserTool(env),
     mcp:localOnly?null:mcpClient(env,transport),
@@ -66,18 +71,22 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const partial=new Map()
   let streamVersion=0
   function onProgress(id,claim,text,count) {
-    partial.set(id,{claim,text,count})
+    partial.set(id,{claim,text:sensitive(text)?'':text,count})
     streamVersion++
   }
   const connections=Object.fromEntries(Object.entries(local.integrations).map(([key,{target,write}])=>[key,{target,write}]))
-  const capabilities={onProgress,patch:!!local.patch,shell:!!workspace,files:!!local.files}
+  const capabilities={onProgress,sensitive,patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const candidateConfig=configFor(env)
   const fixed=localOnly&&candidateConfig&&!loopback(candidateConfig.url)?null:candidateConfig
   const budget=executionBudget(env)
   const store=openStore(folder)
   const fromLocal=m=>configFor({...env,NOTX_ANSWER_ONLY:m.answerOnly?'1':'0',NOTX_PROVIDER:m.adapter||'openai',NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+(m.adapter==='ollama'?'':'/v1'),NOTX_MODEL:m.name})
   const saved=store.read().local
-  let config=fixed || (saved?fromLocal(saved):null)
+  let config
+  try{
+    if(saved)check(Number.isInteger(saved.port)&&saved.port>=1024&&saved.port<=65535,'Invalid saved model port.')
+    config=fixed || (saved?fromLocal(saved):null)
+  }catch(error){store.close();throw error}
   if(config)Object.assign(config,capabilities)
   const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
@@ -88,7 +97,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     })
   }
   const exit=new AbortController(),jobs=new Map()
-  const launch=secret(),session=secret()
   let failures=0,windowStart=performance.now()
   let bot,origin,cookie,closed=false,probe=null
   function wake() {
@@ -164,9 +172,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         return json(200,{ok:true})
       }
       for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
-        if(typeof value!=='string')continue
-        for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,launch,session])
-          check(!credential||!value.includes(credential),'Remove credentials before saving.')
+        check(!sensitive(value),'Remove credentials before saving.')
       }
       if(['local','disconnect','probe'].includes(data.type)) {
         check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)

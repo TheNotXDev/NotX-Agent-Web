@@ -66,7 +66,9 @@ export function startBot(store,env,wake,signal,transport=fetch) {
       for(const update of updates) {
         if(signal.aborted)return
         if(store.queue().stopped)break
-        const reply=store.change(s=>receive(s,update,owner))
+        const message=update.message?.text
+        const sensitive=typeof message==='string'&&[token,env.NOTX_API_KEY,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN].some(key=>key&&message.includes(key))
+        const reply=store.change(s=>receive(s,sensitive?{update_id:update.update_id}:update,owner))
         wake()
         if(reply && !signal.aborted) await send(reply)
       }

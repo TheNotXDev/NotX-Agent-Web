@@ -1229,3 +1229,17 @@ test('project deletion removes local tasks, attachments and notes while preservi
   assert(!disk.includes('purge')&&!disk.includes(project))
   assert(disk.includes('retain me'))
 })
+
+test('configured credentials from local files or model answers never enter run history',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const filesRoot=temp(t),secret='private-connector-fixture'
+  writeFileSync(join(filesRoot,'note.txt'),secret)
+  const c=await client(t,{filesRoot,env:{...env,NOTX_GITHUB_TOKEN:secret},transport:async()=>reply(secret)})
+  const id=await c.action({type:'run',goal:'/read note.txt'})
+  const first=await c.until(id,'approval')
+  await c.action({type:'decision',id,request:first.pending.id,approve:true})
+  assert.match((await c.until(id,'failed')).answer,/withheld/)
+  await c.until(await c.action({type:'run',goal:'Question'}),'failed')
+  assert(!JSON.stringify(await c.state()).includes(secret))
+  assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(secret))
+})

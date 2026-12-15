@@ -405,6 +405,7 @@ async function abortable(signal,operation) {
   }
 }
 export async function complete(config,messages,signal,transport=fetch,measure,progress) {
+  check(!messages.some(m=>config.sensitive?.(m.content)),'Remove credentials from the request.',400)
   if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
@@ -473,7 +474,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
     if(!finished)line(json+decoder.decode())
     check(finished,'Model stream ended prematurely.',502)
     measure?.(usage)
-    check(!config.key||!contentText.includes(config.key),'Sensitive response discarded.',502)
+    check(!config.sensitive?.(contentText)&&(!config.key||!contentText.includes(config.key)),'Sensitive response discarded.',502)
     return clean(contentText,12000)
   }
   const payload=JSON.parse(json+decoder.decode())
@@ -482,7 +483,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   const value=ollama?payload.message?.content:payload.choices?.[0]?.message?.content
   measure?.(ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
   const content=clean(value,12000)
-  check(!config.key||!content.includes(config.key),'Provider returned sensitive credentials. Response discarded.',502)
+  check(!config.sensitive?.(content)&&(!config.key||!content.includes(config.key)),'Provider returned sensitive credentials. Response discarded.',502)
   return content
 }
 function localAction(goal,inspect=false) {
@@ -730,6 +731,8 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
           default: result=local.files.run(name,input,r.approved.digest)
         }
         signal.throwIfAborted()
+        check(!local.sensitive?.(typeof result.output==='string'?result.output:result.output?.before),
+          'Tool result contains credentials and was withheld. Check local effects.',409)
         return await store.change(current=>{
           const x=mustRun(current,id)
           if(x.claim!==claim || x.status!=='running' || current.stopped)return
