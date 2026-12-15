@@ -29,9 +29,8 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 ## Queue
 
-P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
+P01 VERIFIED_COMPLETE per prior checkpoint. All remaining work is tracked by package below.
 
-- G — R13
 
 ## P03 — IMPLEMENTED
 
@@ -204,7 +203,7 @@ Linux x64 Node 24.22.3. node tests/benchmark.mjs measured six simultaneous 40 ms
 
 Defensive review covered login, host and origin checks, sensitive tool approvals, credential handling, subprocess and provider boundaries, cancellation, backups and storage validation. Fixed known configured credentials persisting through local outputs and model echoes. Added regression checking disk and API. npm test passed 73/73. npm audit --omit=dev reported no package advisories and no third-party production dependencies. Further findings and release limits are recorded in docs/RELEASE_REVIEW.md. Next is R10.
 
-## R10 — TESTING
+## R10 — IMPLEMENTED
 
 Added tests/distribution.sh for end-to-end archive extraction, loopback login, launch, close, package installation and binary invocation. Linux passed the script. Set NOTX_TEST_BROWSER=1 to include Chromium for the release candidate. Next is R11.
 
@@ -215,3 +214,11 @@ Updated configuration, setup, schedules, approvals, backups, troubleshooting, pl
 ## R12 — IMPLEMENTED
 
 Candidate version 0.3.0-rc.1. Offline npm ci and tests/distribution.sh passed on Linux including install and executable checks. No release or registry publication. Next is R13.
+
+## R13 — IMPLEMENTED
+
+Added mobile drawer keyboard focus and escape handling, accessible names, stronger contrast, mobile layout and selected navigation state. Screens reviewed at 375 and 1250 px. NOTX_TEST_BROWSER=1 CHROME_BIN=/usr/bin/chromium sh tests/distribution.sh passed 320, 390, 768, 1024 and 1440 px, installation, private health and shutdown on Linux x64. R11 and R12 documentation and packaging revisited.
+
+## Release gate — BLOCKED
+
+P02 is certified only at the head recorded above. Do not transfer results to this candidate. R09 is the primary package under final review. Final head, tests and CI should be read from Git and the corresponding Actions runs. Outstanding external verification includes N12 public navigation, native platform jobs, Termux, WSL2, iOS, VPS and service credentials. Keep PR #4 open. See docs/RELEASE_REVIEW.md.

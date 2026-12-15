@@ -137,3 +137,26 @@ h1{font-size:clamp(25px,7.35vw,40px)}#hero p{font-size:13px}.eyebrow{font-size:1
     button{min-height:44px}
   }
 }
+/* Keep setup, approvals and long histories usable on narrow windows. */
+.primary{background:#c62335;border-color:#ec5160;color:#fff}
+.primary:hover{background:#b72030}
+.setupTitle{display:flex;gap:9px;align-items:center}
+.setupTitle::before{content:"";width:8px;height:8px;border-radius:50%;background:#69d8aa;box-shadow:0 0 0 4px #69d8aa14}
+.panel:has(.setupTitle){background:linear-gradient(110deg,#1b1b23,#151519);border-color:#32323c}
+.panel:has(.setupTitle) .row{margin-top:14px}
+.panel:has(.setupTitle) .primary{margin-left:auto}
+#voice label,#schedule label{display:block;margin:12px 0;font-size:14px}
+#voice select,#schedule select,#schedule input{margin-top:6px}
+#schedule{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px}
+#schedule input{min-width:0}
+#attachment{padding-block:10px}
+#attachment pre,.review pre{max-height:34vh;overflow:auto}
+#toast{pointer-events:none}
+#title:focus{outline:none}
+#model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media(max-width:580px){
+  .panel:has(.setupTitle) .row{display:grid;grid-template-columns:1fr 1fr}
+  .panel:has(.setupTitle) .row button{width:100%;padding:8px 5px}
+  #hero p{margin-bottom:0}
+}

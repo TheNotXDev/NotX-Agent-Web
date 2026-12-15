@@ -39,6 +39,11 @@ def exercise(browser, url, width):
     page.goto(url)
     expect(page.locator("#goal")).to_be_visible()
     assert "#" not in page.url
+    if width <= 900:
+        page.locator("#menu").click()
+        expect(page.locator("#new")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("#menu")).to_be_focused()
     if width == 320:
         expect(page.get_by_text("Set up this workspace")).to_be_visible()
         page.locator('[data-action="onboard"]').click()

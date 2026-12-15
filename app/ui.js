@@ -81,8 +81,9 @@ function go(next,target='',pid=project) {
   $('when').value=''
   $('repeat').value=''
   $('countLabel').hidden=true
-  document.body.classList.remove('drawer')
+  drawer(false)
   render()
+  $('title').focus({preventScroll:true})
   $('page').classList.remove('enter')
   void $('page').offsetWidth
   $('page').classList.add('enter')
@@ -254,6 +255,7 @@ function render() {
   $('project').innerHTML=state.projects.map(p=>'<option value="'+p.id+'">'+escapeHTML(p.name)+'</option>').join('')
   $('project').value=project
   $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
+  $('nav').querySelector('.active')?.setAttribute('aria-current','page')
   $('machine').innerHTML=icon('device')+'<div>Profile · '+escapeHTML(state.profile)+'<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
   $('stop').innerHTML=icon('stop')+(state.stopped?'Resume':'Stop all')
   $('status').textContent=state.stopped?'Stopped':state.localOnly?'Local only':'Local server'
@@ -268,7 +270,7 @@ function render() {
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
-    if(!state.onboarded)view=panel('<strong>Set up this workspace</strong><p>Use the workspace selector to switch projects. Local tools work immediately. A model receives your prompts only when connected.</p>'+
+    if(!state.onboarded)view=panel('<strong class="setupTitle">Set up this workspace</strong><p>Try local tools now, or connect a model for open-ended questions. Sensitive actions require approval.</p>'+
       '<small>Model · '+escapeHTML(state.model||'Off')+' · Terminal '+(state.workspace?'requires review':'off')+' · Text files '+(state.filesRoot?'require review':'off')+'</small>'+
       '<div class="row">'+button('create','Create project')+button('go','Choose model','Providers')+button('go','Review access','Settings')+button('onboard','Done','','primary')+'</div>')
     if(pending.length)view+=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
@@ -516,9 +518,22 @@ $('new').onclick=()=>{go('Overview');$('goal').value='';updateHint();$('goal').f
 $('project').onchange=e=>go('Overview','',e.target.value)
 $('tools').onclick=()=>$('picker').hidden=!$('picker').hidden
 $('dismiss').onclick=()=>$('modal').close()
-$('menu').onclick=()=>document.body.classList.add('drawer')
-$('shade').onclick=()=>document.body.classList.remove('drawer')
-document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('drawer')}
+function drawer(open){
+  document.body.classList.toggle('drawer',open)
+  document.querySelector('main').inert=open
+  $('menu').setAttribute('aria-expanded',String(open))
+  if(open)$('new').focus()
+}
+function closeDrawer(){
+  drawer(false)
+  $('menu').focus()
+}
+$('menu').onclick=()=>drawer(true)
+$('shade').onclick=closeDrawer
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&document.body.classList.contains('drawer'))closeDrawer()
+})
+matchMedia('(max-width:900px)').addEventListener('change',()=>drawer(false))
 $('stop').onclick=async()=>{
   desktopOperation?.abort()
   if(state.stopped&&!confirm('Allow new runs?'))return
@@ -553,7 +568,7 @@ async function boot(){
   if(key)await api('/login',{key})
   await refresh(true)
   setInterval(async()=>{
-    if(!state||document.hidden||busy)return
+    if(!state||document.hidden||busy||document.body.classList.contains('drawer'))return
     try{await refresh()}catch{last='';$('status').textContent='Disconnected';$('status').classList.add('off')}
   },1600)
 }
