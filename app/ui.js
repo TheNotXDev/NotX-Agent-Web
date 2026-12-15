@@ -186,7 +186,7 @@ function runCard(r) {
   for(const item of r.evidence||[])html+='<small>'+escapeHTML(item.kind==='command'?
     'Command exit '+(item.exit??item.signal??'unavailable')+(item.testsPassed?' · passing test summary detected':''):
     'File content verified · '+item.operation)+'</small>'
-  if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+button('download','Save as text',r.id,'flat')+'</div>'
+  if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+(window.showSaveFilePicker&&!state.stopped?button('saveDevice','Save on device',r.id,'flat'):button('download','Save as text',r.id,'flat'))+'</div>'
   html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
   if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')
   else if(r.needsModel)html+=state.model?button('continueWithModel','Review and resume',r.id,'primary'):button('go','Connect a model','Providers','primary')
@@ -197,7 +197,34 @@ function runCard(r) {
 function cards() {
   return '<div class="cards">'+[['brief','Extract key lines','Paste text'],['calc','Calculate','Math expression'],['save','Save a note','Project memory']].map(([k,n,d])=>button('tool',icon(k)+n+'<small>'+d+'</small>',k,'card')).join('')+'</div>'
 }
+let desktopOperation
+async function saveOnDevice(r) {
+  if(state.stopped||desktopOperation||typeof window.showSaveFilePicker!=='function')return
+  const control=new AbortController()
+  desktopOperation=control
+  const signal=control.signal
+  let writer
+  try {
+    toast('Choose a destination. Cancel the file picker to stop.')
+    const handle=await window.showSaveFilePicker({suggestedName:'result.txt',types:[{description:'Plain text',accept:{'text/plain':['.txt']}}]})
+    signal.throwIfAborted()
+    if(!handle.name.toLowerCase().endsWith('.txt')||!confirm('Save the visible answer to '+handle.name+'? Existing contents will be replaced.'))return
+    writer=await handle.createWritable()
+    signal.throwIfAborted()
+    await writer.write(r.answer)
+    signal.throwIfAborted()
+    await writer.close()
+    writer=null
+    const file=await handle.getFile()
+    if(file.size!==new Blob([r.answer]).size||await file.text()!==r.answer)throw Error('Verification failed.')
+    toast('Text saved and verified.')
+  } catch(error){
+    if(writer)await writer.abort().catch(()=>{})
+    toast(error.name==='AbortError'?'Save cancelled.':'Unable to save or verify the file.')
+  } finally {desktopOperation=null}
+}
 function render() {
+  if(state.stopped)desktopOperation?.abort()
   if(!state)return
   const runs=state.runs.filter(r=>r.project===project)
   const chain=runs.filter(r=>r.thread===thread).reverse()
@@ -259,6 +286,7 @@ function render() {
     view+=panel('<h3>Local skills</h3><p>Version 1 templates use calc, stats or brief. No scripts or external requests.</p>'+
       state.skills.map(x=>'<p><strong>/skill '+escapeHTML(x.name)+'</strong> · '+escapeHTML(x.tool)+'<br>'+escapeHTML(x.description)+'</p>'+button('removeSkill','Remove',x.name)).join('')+
       button('installSkill','Install JSON template'))
+    view+=panel('<strong>Device access</strong><p>'+(window.showSaveFilePicker?'Native text save with confirmation and read-back verification.':'Native save unavailable. Use text downloads.')+' Clipboard '+(navigator.clipboard?'available on request.':'unavailable.')+' No background desktop control.</p>')
     const select=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+
       options.map(([id,text])=>'<option value="'+id+'"'+((state.style?.[key]??(key==='length'?'balanced':null))===id?' selected':'')+'>'+text+'</option>').join('')+'</select></label>'
     view+=panel('<form id="voice"><h3>Model response style</h3>'+
@@ -407,7 +435,8 @@ document.addEventListener('click',async e=>{
       case 'removeSkill':await act({type:action,name:id});break
       case 'reviewAgain':await act({type:action,id});break
       case 'retry':$('goal').value=run.goal;updateHint();$('goal').focus();break
-      case 'copy':await navigator.clipboard.writeText(run.answer);toast('Result copied.');break
+      case 'saveDevice':await saveOnDevice(run);break
+      case 'copy':if(!navigator.clipboard)return toast('Select and copy the text manually.');await navigator.clipboard.writeText(run.answer);toast('Result copied.');break
       case 'download':download('notx-'+run.id+'.txt',run.answer,'text/plain');break
       case 'disconnect':await act({type:'disconnect'});toast('Local model disconnected.');break
       case 'probe':b.disabled=true;await act({type:'probe'});toast('Model replied.');break
@@ -466,6 +495,7 @@ $('menu').onclick=()=>document.body.classList.add('drawer')
 $('shade').onclick=()=>document.body.classList.remove('drawer')
 document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('drawer')}
 $('stop').onclick=async()=>{
+  desktopOperation?.abort()
   if(state.stopped&&!confirm('Allow new runs?'))return
   try{await act({type:state.stopped?'resume':'stop'})}catch(e){toast(e.message)}
 }

@@ -31,6 +31,7 @@ def exercise(browser, url, width):
         fits()
 
     def send(text):
+        expect(page.locator("#goal")).to_be_visible()
         page.locator("#goal").fill(text)
         page.locator("#send").click()
         expect(page.locator("#goal")).to_have_value("")
@@ -51,6 +52,11 @@ def exercise(browser, url, width):
     expect(page.locator("#botModal")).to_be_visible()
     page.locator("#botCancel").click()
     visit("Overview")
+    page.locator("#file").set_input_files({"name":"notes.txt","mimeType":"text/plain","buffer":b"/save test"})
+    expect(page.locator("#attachment")).to_contain_text("notes.txt")
+    expect(page.locator("#goal")).to_have_value("")
+    page.get_by_role("button", name="Remove attachment").click()
+    expect(page.locator("#attachment")).to_be_hidden()
     send("/calc 12 * (3 + 2)")
     expect(page.get_by_text("60", exact=True)).to_be_visible()
     expect(page.locator("details[data-run^=steps-] summary")).to_have_text("Execution · revision 1 · completed")
