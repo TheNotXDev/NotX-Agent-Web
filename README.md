@@ -95,3 +95,7 @@ Use port `18766` and model `notx-local-test` in Providers. Try “Use the calc t
 ## Distribution
 
 For a smaller install, download the NotX-Web artifact from a successful Local Node workspace run or run `npm pack --offline --ignore-scripts` in a source checkout. Extract the archive and run `node server.mjs` in the folder containing that file. This distribution omits the legacy bridge, developer tests and personal data.
+
+Named file questions such as “What is the codeword in the file notes.txt?” can propose a local read before contacting the configured model. Approve the file first, then review what the model should see. The app accepts single JSON tool requests, including fenced JSON. Review the actual tool and target in every approval prompt. A model may select the wrong operation.
+
+If the configured model endpoint, model name or tool folders change across a restart, NotX interrupts pending scheduled work for manual review. Check Runs before rescheduling.

@@ -386,3 +386,36 @@ test('named profiles use a private folder, port and model configuration',async t
     }
   }
 })
+test('explicit file questions remain local until both decisions are made',async t=>{
+  const filesRoot=temp(t)
+  const {writeFileSync}=await import('node:fs')
+  writeFileSync(join(filesRoot,'notes.txt'),'codeword: PURPLE')
+  let calls=0
+  const c=await client(t,{filesRoot,env,transport:async()=>{calls++;return reply('PURPLE')}})
+  const id=await c.action({type:'run',goal:'What is the codeword in the file notes.txt?'})
+  const r=await c.until(id,'approval')
+  assert.equal(r.pending.name,'read')
+  assert.equal(calls,0)
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  const review=await c.until(id,'approval')
+  assert.equal(review.pending.name,'share')
+  assert.equal(calls,0)
+  await c.action({type:'decision',id,request:review.pending.id,approve:true,text:review.pending.output})
+  await c.until(id,'completed')
+  assert.equal(calls,1)
+})
+test('accepts fenced tool calls and rejects malformed actions',async t=>{
+  const responses=['```json\n{"name":"calc","input":"3*4"}\n```','12','{"name":"calc","input":']
+  const c=await client(t,{env,transport:async()=>reply(responses.shift())})
+  const result=await c.until(await c.action({type:'run',goal:'multiply'}),'completed')
+  assert.equal(result.answer,'12')
+  assert(result.events.some(e=>e.label==='Calculate expression'))
+  await c.until(await c.action({type:'run',goal:'malformed'}),'failed')
+})
+test('scheduled work is never forwarded to a different model after a restart',async t=>{
+  const folder=temp(t),first=await client(t,{folder})
+  const id=await first.action({type:'run',goal:'Personal draft',time:Date.now()+60000})
+  first.close()
+  const other=await client(t,{folder,env})
+  await other.until(id,'interrupted')
+})

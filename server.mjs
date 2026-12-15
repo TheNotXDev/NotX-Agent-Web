@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
-import {randomBytes} from 'node:crypto'
-import {mutate,execute,check,configFor,complete,active} from './engine.mjs'
+import {randomBytes,createHash} from 'node:crypto'
+import {mutate,execute,check,configFor,complete,active,finish} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {fileTools} from './files.mjs'
@@ -50,6 +50,14 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root])).digest('hex')
+  // A scheduled prompt must not silently go to a new model or working folder after restart.
+  if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
+    store.change(s=>{
+      for(const r of s.runs)if(r.status==='scheduled' && r.destination!==destination())
+        finish(r,'interrupted','Model or local folder changed. Review and reschedule manually.')
+    })
+  }
   const exit=new AbortController(),jobs=new Map()
   const launch=secret(),session=secret()
   let bot,origin,cookie,closed=false,probe=null
@@ -140,7 +148,11 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           return json(200,{ok:true})
         } finally {probe=null}
       }
-      const id=store.change(s=>mutate(s,data))
+      const id=store.change(s=>{
+        const result=mutate(s,data)
+        if(data.type==='run'&&s.runs[0].status==='scheduled')s.runs[0].destination=destination()
+        return result
+      })
       wake()
       json(200,{ok:true,id})
     } catch(e) {
