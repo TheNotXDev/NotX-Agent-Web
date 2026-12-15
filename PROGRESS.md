@@ -31,7 +31,6 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- B — N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
@@ -97,3 +96,7 @@ Requires P06. Limits for history, tool results and optional provider max_tokens 
 ## N08 — IMPLEMENTED
 
 Requires N07. Runs reports measured tokens, cached tokens when provided, request counts, retries and successful response latency. Prices must be configured for estimates. Missing reports are counted separately. npm test passed 52/52. Next is N18.
+
+## N18 — IMPLEMENTED
+
+Requires P15, P16 and P03. Only unapproved initial proposals without private observations can request fresh review after restart on a matching destination. Previous IDs expire. Other interrupted actions require manual inspection. npm test passed 53/53, five Chromium widths passed and both isolated package checks passed. Next is P08.

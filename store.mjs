@@ -43,7 +43,14 @@ export function openStore(folder) {
       for(const r of s.runs) if(active(r)&&r.status!=='scheduled') {
         // An interrupted process cannot measure active time while it was offline.
         delete r.phaseStarted
-        finish(r,'interrupted','NotX restarted. Review and retry manually.')
+        // A durable, unapproved first proposal has no side effects to replay.
+        if(r.source==='web'&&r.destination&&r.status==='approval'&&r.pending&&
+           !r.private&&!r.approved&&!r.pending.digest&&!r.context?.length&&r.usage?.tools===1&&
+           !['share','find'].includes(r.pending.name)) {
+          r.checkpoint={name:r.pending.name,input:r.pending.input,direct:r.pending.direct}
+        }
+        finish(r,'interrupted',r.checkpoint?'Approval expired. Request a fresh review to continue.':
+          'NotX restarted. Inspect any side effects before retrying manually.')
       }
     })
     // Scheduler needs only status, not 150 conversations or their text.

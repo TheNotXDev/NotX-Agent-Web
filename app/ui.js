@@ -165,6 +165,7 @@ function runCard(r) {
   if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+button('download','Save as text',r.id,'flat')+'</div>'
   html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
   if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')
+  else if(r.resumable)html+=button('reviewAgain','Request fresh review',r.id,'primary')
   else if(r.source==='web')html+=button('retry','Use this objective again',r.id,'flat')
   return panel(html)
 }
@@ -342,6 +343,7 @@ document.addEventListener('click',async e=>{
         updateHint()
         $('goal').focus()
         break
+      case 'reviewAgain':await act({type:action,id});break
       case 'retry':$('goal').value=run.goal;updateHint();$('goal').focus();break
       case 'copy':await navigator.clipboard.writeText(run.answer);toast('Result copied.');break
       case 'download':download('notx-'+run.id+'.txt',run.answer,'text/plain');break

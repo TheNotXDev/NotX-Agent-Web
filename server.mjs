@@ -4,7 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
-import {mutate,execute,check,configFor,complete,active,finish,executionBudget} from './engine.mjs'
+import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudget} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {codeIndex} from './code.mjs'
@@ -124,7 +124,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         res.setHeader('X-Workspace-Version',tag)
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped,style}=store.read()
-        return json(200,{runs:runs.map(({claim,context,approved,command,provider,phaseStarted,...r})=>r),projects,notes,stopped,style,
+        return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
@@ -169,8 +169,25 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         } finally {probe=null}
       }
       const id=store.change(s=>{
+        if(data.type==='reviewAgain'){
+          const r=s.runs.find(x=>x.id===data.id)
+          check(r?.status==='interrupted'&&r.source==='web'&&r.checkpoint&&r.destination===destination()&&!s.stopped,
+            'Review unavailable. Check the model, workspace and stop status.',409)
+          check(!s.runs.some(x=>x.thread===r.thread&&x!==r&&x.at>=r.at)&&s.runs.filter(active).length<20,
+            'Conversation changed or queue full.',409)
+          for(const key of Object.keys(budget))r.budget[key]=Math.min(r.budget[key],budget[key])
+          check(r.usage.activeMs<r.budget.maxActiveMs&&r.usage.modelCalls<=r.budget.maxModelCalls,'Budget exhausted.',409)
+          r.pending={...r.checkpoint,id:uid()}
+          delete r.checkpoint
+          delete r.answer
+          r.context=[]
+          r.status='approval'
+          r.steps.at(-1).status='approval'
+          r.events.push({at:Date.now(),label:'Fresh review after restart'})
+          return r.id
+        }
         const result=mutate(s,data)
-        if(data.type==='run'&&s.runs[0].status==='scheduled')s.runs[0].destination=destination()
+        if(data.type==='run')s.runs[0].destination=destination()
         return result
       })
       wake()
