@@ -1130,3 +1130,22 @@ test('Discord pins the channel, disables mentions and rate-limits confirmed send
   }
   assert.equal(calls,1)
 })
+
+test('WhatsApp Cloud API requires approval and reports acceptance, not delivery',async t=>{
+  let calls=0
+  const c=await client(t,{env:{NOTX_WHATSAPP_TO:'12025550123',NOTX_WHATSAPP_PHONE_ID:'1234567',NOTX_WHATSAPP_TOKEN:'fake-whatsapp-token'},transport:async(url,opts)=>{
+    calls++
+    assert.equal(url,'https://graph.facebook.com/v23.0/1234567/messages')
+    assert.equal(JSON.parse(opts.body).to,'12025550123')
+    return Response.json({messaging_product:'whatsapp',messages:[{id:'fixture-id'}]})
+  }})
+  for(const approve of [false,true]){
+    const id=await c.action({type:'run',goal:'/whatsapp Message'})
+    const r=await c.until(id,'approval')
+    assert.equal(calls,0)
+    await c.action({type:'decision',id,request:r.pending.id,approve})
+    const result=await c.until(id,approve?'completed':'denied')
+    if(approve)assert.match(result.answer,/Delivery unconfirmed/)
+  }
+  assert.equal(calls,1)
+})

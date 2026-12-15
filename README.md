@@ -132,3 +132,11 @@ In Settings choose Install JSON template to inspect a sample skill. Only schema 
 For a configured model, use `/delegate` followed by two or three independent questions on separate lines. Each question goes to the provider without shared history or tool permissions. Calls run sequentially and share the run request and time limits. Answers require review.
 
 Set `NOTX_STREAM=1` for compatible SSE or Ollama NDJSON servers. OpenAI-compatible streaming requires support for stream_options.include_usage. Tools and keyed providers display progress counts. Unkeyed answers-only models may show partial text. In Runs, token totals cover reported usage only. Price estimates use both per-million rates in .env and exclude cache discounts and other fees.
+
+### Approved outbound integrations
+
+Configure optional credentials in the profile's private .env and restart. Use the minimum permissions and keep .env out of version control. Each action requires local review. Requests are never automatically retried after ambiguous responses.
+
+- GitHub uses NOTX_GITHUB_REPO (owner/repository) and NOTX_GITHUB_TOKEN. Review `/github issue 12` or `/github pr 4`. Only enable NOTX_GITHUB_COMMENTS=1 if posting is intended. Use `/github comment 12` and the comment on the next line.
+- Discord uses NOTX_DISCORD_CHANNEL and NOTX_DISCORD_TOKEN for a bot with send permission. Review `/discord message`. Mentions are disabled.
+- WhatsApp Business uses NOTX_WHATSAPP_PHONE_ID, NOTX_WHATSAPP_TO (international digits) and NOTX_WHATSAPP_TOKEN. Review `/whatsapp message`. Only send permitted text to an opted-in recipient within the applicable messaging window. The Cloud API response confirms acceptance only.

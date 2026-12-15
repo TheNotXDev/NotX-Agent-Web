@@ -58,5 +58,19 @@ export function connectors(env,transport=fetch) {
       return 'Discord accepted message '+receipt.id
     }}
   }
+  const number=env.NOTX_WHATSAPP_PHONE_ID,to=env.NOTX_WHATSAPP_TO,access=env.NOTX_WHATSAPP_TOKEN
+  if(number&&to&&access){
+    check(/^\d{6,24}$/.test(number)&&/^[1-9]\d{6,14}$/.test(to),'Invalid WhatsApp phone configuration.')
+    let last=0
+    available.whatsapp={target:to,write:true,async run(input,signal){
+      check(input.length<=2000&&!input.includes(access),'Choose a shorter public message.')
+      check(Date.now()-last>=5000,'Wait before sending another message.',429)
+      last=Date.now()
+      const data=await request('https://graph.facebook.com/v23.0/'+number+'/messages',access,signal,
+        {messaging_product:'whatsapp',to,type:'text',text:{body:input,preview_url:false}})
+      check(data.messaging_product==='whatsapp'&&data.messages?.[0]?.id,'Message status unknown. Check WhatsApp before retrying.')
+      return 'WhatsApp accepted message '+data.messages[0].id+'. Delivery unconfirmed.'
+    }}
+  }
   return available
 }

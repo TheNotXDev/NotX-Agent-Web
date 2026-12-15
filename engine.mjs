@@ -88,6 +88,7 @@ export const tools={
   shell: ['Run local command',null],
   list: ['List local text files',null],
   read: ['Read local text file',null],
+  whatsapp: ['Send WhatsApp message',null],
   discord: ['Send Discord message',null],
   github: ['Access configured GitHub repository',null],
   browse: ['Inspect trusted web page',null],
@@ -102,7 +103,7 @@ export const tools={
   find: ['Search project notes',(text,notes)=>notes.filter(n=>n.text.toLowerCase().includes(text.toLowerCase())).map(n=>n.text).join('\n\n').slice(0,6000)||'No matching notes.'],
   save: ['Save project note',null]
 }
-const connectorNames=new Set(['github','discord'])
+const connectorNames=new Set(['github','discord','whatsapp'])
 const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
@@ -484,7 +485,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   return content
 }
 function localAction(goal,inspect=false) {
-  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|discord|github|browse|mcp|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
+  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|whatsapp|discord|github|browse|mcp|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
   if(cmd) {
     const name=cmd[1].toLowerCase()
     return {name,input:name==='list'?'.':inspect?cmd[2]:clean(cmd[2])}
@@ -717,6 +718,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         requiresApproval(name,r.source,direct,local)
         let result
         switch(name) {
+          case 'whatsapp':
           case 'discord':
           case 'github':result={ok:true,output:await local.integrations[name].run(input,signal)};break
           case 'browse': result=await local.browser.run(input,signal);break
