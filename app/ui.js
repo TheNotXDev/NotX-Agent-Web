@@ -95,6 +95,7 @@ const toolHelp={
   find:'Enter a search term after /find.',
   list:'List supported files in the selected folder.',
   read:'Example: /read checklist.md',
+  delegate:'Send two or three independent questions to the model, one per line. No tool access.',
   skill:'Use /skill name input. Install local skills in Settings.',
   mcp:'Use /mcp list or /mcp toolName followed by a JSON object.',
   patch:'Use /patch with a JSON array of file, find and replace entries.',
@@ -206,7 +207,7 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.skills.length?['skill']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')

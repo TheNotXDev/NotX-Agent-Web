@@ -413,6 +413,7 @@ function localAction(goal,inspect=false) {
   if(count)return {name:'stats',input:count[1]}
 }
 function strategy(goal) {
+  if(/^\/delegate\b/i.test(goal))return 'delegated'
   if(/^\/skill\b/i.test(goal)||localAction(goal,true))return 'local'
   return goal.length>800 || /\b(?:then|afterwards|step.by.step|compare and|multi.step)\b|\n\s*(?:[-*]|\d+[.)]) /i.test(goal)
     ? 'multi-step' : 'direct'
@@ -664,6 +665,36 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
           x.status='approval'
           stepStatus(x,'approval')
           record(x,'Review output before continuing')
+        })
+      }
+      if(r.strategy==='delegated'){
+        check(r.source==='web'&&config,'Connect a model and delegate from the local web interface.')
+        const tasks=r.goal.replace(/^\/delegate\b/i,'').trim().split(/\r?\n/).filter(x=>x.trim())
+        check(tasks.length>=2&&tasks.length<=3&&tasks.every(x=>x.length<=1500&&!x.trim().startsWith('/')),
+          'Provide two or three independent questions, one per line, without commands.')
+        check(tasks.length+r.usage.modelCalls<=r.budget.maxModelCalls,'Insufficient model request budget.')
+        const answers=[]
+        for(const [i,task] of tasks.entries()){
+          await store.change(current=>{
+            const x=mustRun(current,id)
+            check(x.claim===claim&&x.status==='running'&&!current.stopped,'Cancelled.',409)
+            record(x,'Independent review '+(i+1)+' of '+tasks.length)
+          })
+          const limits={...config,outputTokens:Math.min(config.outputTokens??512,512),onProgress:undefined}
+          const answer=await boundedModelRequest(store,id,claim,limits,[
+            {role:'system',content:'Answer the one question independently. You cannot use tools or delegate. State uncertainty and do not report unperformed actions.'},
+            {role:'user',content:task}
+          ],signal,transport)
+          check(!/^(?:[{}]|```json|\/delegate)/i.test(answer)&&answer.length<=3600,'Unexpected subtask output.')
+          answers.push((i+1)+'. '+answer)
+        }
+        signal.throwIfAborted()
+        return await store.change(current=>{
+          const x=mustRun(current,id)
+          if(x.claim!==claim||x.status!=='running'||current.stopped)return
+          checkTime(x)
+          x.responseSource='model'
+          finish(x,'completed','Independent model answers (unverified)\n'+answers.join('\n\n'))
         })
       }
       const action=await choose(s,r,config,messages=>boundedModelRequest(store,id,claim,config,messages,signal,transport))

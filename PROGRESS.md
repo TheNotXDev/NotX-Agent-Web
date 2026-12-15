@@ -31,7 +31,6 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- C — N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
@@ -124,3 +123,7 @@ Requires P16. Loopback Streamable HTTP JSON subset with allowlisted tools, expli
 ## N10 — IMPLEMENTED
 
 Requires P16. Settings manages schema 1 templates using calc, stats and brief only. No scripts or external installation. npm test passed 59/59 including permission and unsupported version cases. Next is N11.
+
+## N11 — IMPLEMENTED
+
+Requires P02, P16 and P08. Explicit /delegate uses two or three isolated, serial model calls limited to 512 output tokens each and sharing parent budgets. No tool dispatch or recursive delegation. npm test passed 60/60. Python passed 30/30. Isolated package checks and Chromium passed five widths. Next is P11. Phases A–C require final CI on a common head.

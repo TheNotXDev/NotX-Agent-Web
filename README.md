@@ -124,3 +124,11 @@ In Providers, select OpenAI compatible for llama.cpp or Ollama native for a loca
 ### Trusted MCP
 
 Set `NOTX_MCP_URL=http://127.0.0.1:9900/mcp` and `NOTX_MCP_TOOLS=echo,lookup` only for a trusted local server. Restart, review `/mcp list`, then review each call such as `/mcp echo {"text":"hello"}`. The client supports MCP 2025-06-18 Streamable HTTP JSON responses, first-page discovery and text results. It does not handle SSE-only servers or authentication. Tools may act outside the computer. Returned text is untrusted and stays in local history.
+
+### Skills, delegation and streaming
+
+In Settings choose Install JSON template to inspect a sample skill. Only schema 1 with one `{{input}}` and the built-in calc, brief or stats tool is accepted. Invoke the sample with `/skill double 7`.
+
+For a configured model, use `/delegate` followed by two or three independent questions on separate lines. Each question goes to the provider without shared history or tool permissions. Calls run sequentially and share the run request and time limits. Answers require review.
+
+Set `NOTX_STREAM=1` for compatible SSE or Ollama NDJSON servers. OpenAI-compatible streaming requires support for stream_options.include_usage. Tools and keyed providers display progress counts. Unkeyed answers-only models may show partial text. In Runs, token totals cover reported usage only. Price estimates use both per-million rates in .env and exclude cache discounts and other fees.

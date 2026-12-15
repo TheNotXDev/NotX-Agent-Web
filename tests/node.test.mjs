@@ -999,3 +999,22 @@ test('skills are versioned deterministic templates without permission escalation
   await c.until(await run(),'failed')
   assert.equal(calls,0)
 })
+
+test('delegation isolates prompts, limits tokens, rejects recursion and never dispatches model tools',async t=>{
+  const bodies=[]
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    bodies.push(JSON.parse(opts.body))
+    return reply(bodies.length===3?'{"name":"save","input":"bad"}':'Point '+bodies.length)
+  }})
+  const run=goal=>c.action({type:'run',goal:'/delegate '+goal})
+  const r=await c.until(await run('Alpha question\nBeta question'),'completed')
+  assert.equal(r.usage.modelCalls,2)
+  assert.equal(r.usage.tools,0)
+  assert.equal(bodies[0].max_tokens,512)
+  assert(!JSON.stringify(bodies[1]).includes('Alpha'))
+  await c.until(await run('one\n/delegate nested'),'failed')
+  assert.equal(bodies.length,2)
+  await c.until(await run('one\ntwo'),'failed')
+  assert.equal(bodies.length,3)
+  assert.equal((await c.state()).notes.length,0)
+})
