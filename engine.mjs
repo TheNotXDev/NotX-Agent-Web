@@ -374,7 +374,8 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
     return Math.max(0,r.budget.maxActiveMs-elapsedActive(r))
   })
   if(run===false) return
-  signal=AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,run))])
+  // AbortSignal.timeout requires an integer; checkTime still enforces the exact deadline.
+  signal=AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.ceil(run)))])
   try {
     for(;;) {
       const s=await store.read(),r=mustRun(s,id)
