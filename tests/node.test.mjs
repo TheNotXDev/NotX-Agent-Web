@@ -1165,3 +1165,30 @@ test('unversioned workspace migrates and corruption or future schemas fail witho
     assert(!existsSync(join(folder,'writer.lock')))
   }
 })
+
+test('authenticated backups exclude connections and refuse overwrite, tampering and wrong keys',async t=>{
+  const {backup}=await import('../backup.mjs')
+  const {writeFileSync}=await import('node:fs')
+  const folder=temp(t),store=openStore(folder),archive=join(folder,'copy.bin')
+  store.change(s=>{
+    mutate(s,{type:'note',project:'personal',text:'private test note'})
+    s.local={name:'test-model',port:12000}
+  })
+  store.close()
+  const key='long backup fixture passphrase',dest=join(folder,'restored')
+  backup('create',folder,archive,key)
+  assert(!readFileSync(archive).includes('private test note'))
+  assert.throws(()=>backup('create',folder,archive,key))
+  assert.throws(()=>backup('restore',dest,archive,key+'x'))
+  assert(!existsSync(dest))
+  backup('restore',dest,archive,key)
+  const copy=openStore(dest)
+  assert(copy.read().stopped&&!copy.read().local)
+  assert.equal(copy.read().notes[0].text,'private test note')
+  copy.close()
+  assert.throws(()=>backup('restore',dest,archive,key))
+  const bytes=readFileSync(archive)
+  bytes[60]^=1
+  writeFileSync(archive,bytes)
+  assert.throws(()=>backup('restore',dest+'2',archive,key))
+})
