@@ -1,0 +1,42 @@
+# NotX Agent Web progress
+
+TheNotXDev/NotX-Agent-Web · build/node-web-agent · PR #4, unmerged
+
+## P02 — VERIFIED_COMPLETE
+
+Verified commit `08711fbae606b538c4f9e2764b812d96a42d44fc`. P01 is the previously completed prerequisite. Require bounded tool and model execution, retries, approval pauses, cancellation, timeout and slot recovery tests, plus all 32 CI jobs including both distributions before P03.
+
+### Verification at this candidate
+
+Linux, Node 24.22.3 and Python 3.12.14
+
+- `npm test` passed 36/36 with no skips, UI syntax, static checks and protected workspace checks.
+- `node server.mjs --check` passed with model off.
+- `python -m unittest discover -s tests -p "test_*.py" -v` passed 30/30.
+- `CHROME_BIN=/usr/bin/chromium python tests/browser_node.py` passed at widths 320, 390, 768, 1024 and 1440.
+- Unpacked `npm pack --offline --ignore-scripts` outside the checkout. Both `node server.mjs --check` and `node bin/notx-web.mjs start --check` passed. Repeated the five Chromium viewport tests against the unpacked app. All passed.
+
+GitHub Actions runs for this head
+
+| Event | Checks | Local Node workspace |
+| --- | --- | --- |
+| Push | 49577346680 | 49577346775 |
+| PR | 49577370305 | 49577370049 |
+
+Checkout logs show the push head above and GitHub's test merge `901fc20ff96c2cdbb8887ccc0beda41c67700b66` for the PR. Original macOS cancellations 152658921817, 152659005799 and 152659005551 had no steps and log retrieval returned HTTP 404 BlobNotFound. Cause unknown. Retried only these three jobs once each. PR native Obscura 152742690685 and Node 24 152742789414 passed, releasing distribution 152743053902 which passed. Distribution artifacts 16897819741 (push) and 16909147445 (PR).
+
+Push native Obscura 152742648498 passed. All four workflows completed successfully with 32/32 jobs passing. No runner or test changes. Retain macOS ARM and Intel coverage.
+
+## Queue
+
+P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
+
+- A — P03 N01 N02 P06 P07 P16 P15
+- B — P04 P05 N05 N06 N17 N07 N08 N18
+- C — P08 P09 N03 N04 N09 N10 N11
+- D — P11 P12 P13 N12 N13 N16 P10 N14 N15
+- E — P14 P17 P18 N19 N20 R08
+- F — R01 R02 R03 R04 R05 R06
+- G — R07 R09 R10 R11 R12 R13
+
+P03 requires verified P02. Acceptance requires structured dependencies, visible milestones, step status, revision and failure recovery within existing run budgets. Recheck CI for each new head.
