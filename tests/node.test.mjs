@@ -1071,3 +1071,11 @@ test('attachments are untrusted data, scoped to the run and independently deleta
   const stats=await c.action({...data,goal:'/stats'})
   assert.match((await c.until(stats,'completed')).answer,/2 words/)
 })
+
+test('browser approval is local and rejects non-allowlisted destinations before spawn',async t=>{
+  const c=await client(t,{env:{NOTX_OBSCURA:process.execPath,NOTX_BROWSER_ORIGINS:'https://example.com'}})
+  const id=await c.action({type:'run',goal:'/browse https://untrusted.invalid/'})
+  const r=await c.until(id,'approval')
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  assert.match((await c.until(id,'failed')).answer,/authorized page/)
+})

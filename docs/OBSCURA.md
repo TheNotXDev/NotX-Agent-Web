@@ -107,3 +107,7 @@ The Web bridge reads the loopback `/json/version` response and separately checks
 - Python bridge/launcher tests run on Ubuntu, Windows and macOS. That is not equivalent to proving the Obscura binary works on all three platforms.
 - Obscura v0.2.8 is not full Chromium parity. The upstream release notes list incomplete WebGL support and other browser API gaps. Re-run NotX's smoke suite whenever the Obscura version changes.
 - Physical Android/Termux installation, runtime compatibility and NotX Agent browser-tool dispatch remain pending. No objective-level browser action is currently exposed by the Agent API.
+
+## Node workspace integration
+
+The Node runtime now has an independent optional stdio client. Set NOTX_OBSCURA to the absolute path of the verified v0.2.8 executable and NOTX_BROWSER_ORIGINS to a comma-separated list of trusted HTTPS origins without trailing slashes. Restart, submit /browse followed by an approved URL and review the request. Optionally add two lines containing a field ID such as #search and a public value. The client checks the observed URL and snapshot, then closes the session. Never enter credentials or personal data. Pages can transmit typed content immediately and load resources from other origins. The origin list constrains the requested navigation, not all page traffic. Private networking remains disabled in production.
