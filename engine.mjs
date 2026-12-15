@@ -169,6 +169,20 @@ export function stopAll(s) {
 export function mutate(s,a) {
   switch(a.type) {
     case 'run': return addRun(s,a)
+    case 'installSkill': {
+      check(a.schema===1&&typeof a.name==='string'&&/^[a-z][a-z0-9-]{1,31}$/.test(a.name),'Use a lowercase skill name and schema 1.')
+      check(['calc','brief','stats'].includes(a.tool),'Skills can only use deterministic text tools.')
+      const description=clean(a.description,200),template=clean(a.template,1000)
+      check(template.split('{{input}}').length===2,'Include one {{input}} placeholder.')
+      s.skills??=[]
+      check(s.skills.length<30&&!s.skills.some(item=>item.name===a.name),'Duplicate name or skill limit reached.')
+      s.skills.push({schema:1,name:a.name,description,template,tool:a.tool})
+      return
+    }
+    case 'removeSkill':
+      check(s.skills?.some(x=>x.name===a.name),'Skill unavailable.')
+      s.skills=s.skills.filter(x=>x.name!==a.name)
+      return
     case 'style': {
       const {tone,sarcasm,length}=a
       check(['neutral','professional','witty'].includes(tone)&&
@@ -399,7 +413,7 @@ function localAction(goal,inspect=false) {
   if(count)return {name:'stats',input:count[1]}
 }
 function strategy(goal) {
-  if(localAction(goal,true))return 'local'
+  if(/^\/skill\b/i.test(goal)||localAction(goal,true))return 'local'
   return goal.length>800 || /\b(?:then|afterwards|step.by.step|compare and|multi.step)\b|\n\s*(?:[-*]|\d+[.)]) /i.test(goal)
     ? 'multi-step' : 'direct'
 }
@@ -467,6 +481,13 @@ function toolContext(context,available=32000) {
   return pairs.flat()
 }
 async function choose(s,r,config,requestModel) {
+  if(/^\/skill\b/i.test(r.goal)) {
+    check(r.source==='web','Skills are local only.')
+    const match=r.goal.match(/^\/skill\s+(\S+)\s+([\s\S]+)$/i)
+    const item=s.skills?.find(x=>x.name===match?.[1])
+    check(item?.schema===1&&['calc','brief','stats'].includes(item.tool),'Choose an installed skill and include input.')
+    return {name:item.tool,input:clean(item.template.replace('{{input}}',()=>match[2])),direct:true}
+  }
   const direct=localAction(r.goal)
   if(direct) return {...direct,direct:true}
   check(config,'No AI model configured. Use /calc, /brief, /stats, /save or /find. See Providers for model setup.',409)
@@ -604,7 +625,14 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         const {name,input,direct}=r.approved
         check(name==='shell'||name==='mcp'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
         requiresApproval(name,r.source,direct,local)
-        const result=name==='mcp'?await local.mcp.run(input,signal):name==='patch'?local.patch.run(input,r.approved.digest):name==='code'?{ok:true,output:local.code.search(input)}:name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
+        let result
+        switch(name) {
+          case 'mcp': result=await local.mcp.run(input,signal);break
+          case 'patch': result=local.patch.run(input,r.approved.digest);break
+          case 'code': result={ok:true,output:local.code.search(input)};break
+          case 'shell': result=await local.shell(input,signal);break
+          default: result=local.files.run(name,input,r.approved.digest)
+        }
         signal.throwIfAborted()
         return await store.change(current=>{
           const x=mustRun(current,id)

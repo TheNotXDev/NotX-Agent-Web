@@ -95,6 +95,7 @@ const toolHelp={
   find:'Enter a search term after /find.',
   list:'List supported files in the selected folder.',
   read:'Example: /read checklist.md',
+  skill:'Use /skill name input. Install local skills in Settings.',
   mcp:'Use /mcp list or /mcp toolName followed by a JSON object.',
   patch:'Use /patch with a JSON array of file, find and replace entries.',
   code:'Search declarations, imports and source lines with /code query.',
@@ -205,7 +206,7 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.skills.length?['skill']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
@@ -233,6 +234,9 @@ function render() {
   if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
   if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
   if(page==='Settings') {
+    view+=panel('<h3>Local skills</h3><p>Version 1 templates use calc, stats or brief. No scripts or external requests.</p>'+
+      state.skills.map(x=>'<p><strong>/skill '+escapeHTML(x.name)+'</strong> · '+escapeHTML(x.tool)+'<br>'+escapeHTML(x.description)+'</p>'+button('removeSkill','Remove',x.name)).join('')+
+      button('installSkill','Install JSON template'))
     const select=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+
       options.map(([id,text])=>'<option value="'+id+'"'+((state.style?.[key]??(key==='length'?'balanced':null))===id?' selected':'')+'>'+text+'</option>').join('')+'</select></label>'
     view+=panel('<form id="voice"><h3>Model response style</h3>'+
@@ -351,6 +355,14 @@ document.addEventListener('click',async e=>{
         if(confirm('Send this objective and eligible conversation history to '+state.model+' at '+state.endpoint+'?\n\n'+run.goal))
           await act({type:action,id,model:state.model,endpoint:state.endpoint})
         break
+      case 'installSkill':{
+        const raw=prompt('Review a skill definition before installing.',JSON.stringify({schema:1,name:'double',description:'Double a number',tool:'calc',template:'2*({{input}})'}))
+        if(!raw)return
+        const {schema,name,description,template,tool}=JSON.parse(raw)
+        if(confirm('Install '+name+' using '+tool+'?\n'+template))await act({type:action,schema,name,description,template,tool})
+        break
+      }
+      case 'removeSkill':await act({type:action,name:id});break
       case 'reviewAgain':await act({type:action,id});break
       case 'retry':$('goal').value=run.goal;updateHint();$('goal').focus();break
       case 'copy':await navigator.clipboard.writeText(run.answer);toast('Result copied.');break

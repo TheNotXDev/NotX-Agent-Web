@@ -131,8 +131,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const tag=store.version()+'-'+bot.state+'-'+streamVersion
         res.setHeader('X-Workspace-Version',tag)
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
-        const {runs,projects,notes,stopped,style}=store.read()
-        return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
+        const {runs,projects,notes,stopped,style,skills=[]}=store.read()
+        return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,skills,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
@@ -142,7 +142,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         await bot.configure(data)
         return json(200,{ok:true})
       }
-      for(const field of ['goal','text','name']) {
+      for(const field of ['goal','text','name','description','template']) {
         if(typeof data[field]!=='string')continue
         for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,launch,session])
           check(!credential||!data[field].includes(credential),'Remove credentials before saving.')

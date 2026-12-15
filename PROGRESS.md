@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- C — N10 N11
+- C — N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
@@ -120,3 +120,7 @@ Requires P08 and N18. When model setup is missing, web runs with zero actions an
 ## N09 — IMPLEMENTED
 
 Requires P16. Loopback Streamable HTTP JSON subset with allowlisted tools, explicit approval, cancellation, size and time bounds. npm test passed 58/58 including a protocol fixture. No real MCP server tested. Next is N10.
+
+## N10 — IMPLEMENTED
+
+Requires P16. Settings manages schema 1 templates using calc, stats and brief only. No scripts or external installation. npm test passed 59/59 including permission and unsupported version cases. Next is N11.

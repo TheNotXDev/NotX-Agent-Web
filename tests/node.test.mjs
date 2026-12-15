@@ -984,3 +984,18 @@ test('MCP discovery and calls require approval and restrict tools to the configu
   assert.match(await request('/mcp echo {"text":"hi"}','completed'),/Untrusted MCP output/)
   assert.equal(calls.filter(x=>x==='tools/call').length,1)
 })
+
+test('skills are versioned deterministic templates without permission escalation',async t=>{
+  let calls=0
+  const c=await client(t,{env,transport:async()=>{calls++;return reply('no')}})
+  const skill={type:'installSkill',schema:1,name:'double',description:'Double',tool:'calc',template:'2*({{input}})'}
+  for(const override of [{schema:2},{tool:'shell'},{template:'fixed'}])
+    assert.equal((await c.post('/action',{...skill,...override})).status,400)
+  await c.action(skill)
+  assert.equal((await c.state()).skills[0].name,'double')
+  const run=()=>c.action({type:'run',goal:'/skill double 7'})
+  assert.equal((await c.until(await run(),'completed')).answer,'14')
+  await c.action({type:'removeSkill',name:'double'})
+  await c.until(await run(),'failed')
+  assert.equal(calls,0)
+})
