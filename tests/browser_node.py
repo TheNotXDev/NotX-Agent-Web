@@ -64,6 +64,10 @@ def exercise(browser, url, width):
     expect(page.locator("#matches")).to_contain_text("No matching")
     visit("Knowledge")
     assert page.locator("#view img").count() == 0
+    page.get_by_role("button", name="Edit", exact=True).first.click()
+    page.locator("#entry").fill("Updated note " + str(width))
+    page.locator("#editor button.primary").click()
+    expect(page.get_by_text("Updated note " + str(width), exact=True)).to_be_visible()
     page.reload()
     expect(page.locator("#goal")).to_be_visible()
     send("/shell echo NOTX_TEST")

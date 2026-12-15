@@ -672,3 +672,23 @@ test('bounded history retains older constraints and excludes unrelated threads',
   assert(!history.includes('other thread only'))
   assert.equal(messages.at(-1).content,'Continue please')
 })
+
+test('project memory rejects stale, cross-project and in-use mutations',async t=>{
+  const folder=temp(t),c=await client(t,{folder})
+  await c.action({type:'note',project:'personal',text:'old memory'})
+  const {id}=(await c.state()).notes[0]
+  const edit={type:'editNote',id,version:0,project:'personal',text:'new memory'}
+  const other=await c.action({type:'newProject',name:'Other'})
+  assert.equal((await c.post('/action',{...edit,project:other})).status,404)
+  const active=await c.action({type:'run',goal:'/save pending'})
+  await c.until(active,'approval')
+  assert.equal((await c.post('/action',edit)).status,409)
+  await c.action({type:'cancel',id:active})
+  await c.action(edit)
+  assert.equal((await c.post('/action',{...edit,type:'deleteNote'})).status,409)
+  c.close()
+  const d=await client(t,{folder})
+  assert.equal((await d.until(await d.action({type:'run',goal:'/find memory'}),'completed')).answer,'new memory')
+  await d.action({type:'deleteNote',id,project:'personal',version:1})
+  assert.deepEqual((await d.state()).notes,[])
+})

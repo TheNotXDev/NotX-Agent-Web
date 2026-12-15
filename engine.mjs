@@ -183,10 +183,20 @@ export function mutate(s,a) {
       s.notes.unshift({id:uid(),project:a.project,text:clean(a.text),at:Date.now()})
       return
     }
-    case 'deleteNote':
-      check(!s.runs.some(r=>active(r) && r.project===s.notes.find(n=>n.id===a.id)?.project),'Cancel active runs before deleting project notes.',409)
-      s.notes=s.notes.filter(n=>n.id!==a.id)
+    case 'editNote':
+    case 'deleteNote': {
+      const note=s.notes.find(n=>n.id===a.id && n.project===a.project)
+      check(note,'Note not found.',404)
+      check((note.version??0)===a.version,'Note changed. Reload before editing.',409)
+      check(!s.runs.some(r=>active(r) && r.project===note.project),'Cancel active runs before changing project notes.',409)
+      if(a.type==='deleteNote')s.notes=s.notes.filter(n=>n!==note)
+      else {
+        note.text=clean(a.text)
+        note.version=a.version+1
+        note.at=Date.now()
+      }
       return
+    }
     case 'deleteThread':
       check(!s.runs.some(r=>r.thread===a.thread && active(r)),'Cancel active runs first.',409)
       s.runs=s.runs.filter(r=>r.thread!==a.thread)

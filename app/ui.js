@@ -188,7 +188,7 @@ function render() {
   }
   if(page==='Runs')view=head('Runs','Execution history for the selected project.')+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
-  if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('deleteNote','Delete',n.id)+'</div>')).join('')
+  if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to four recent turns go to the configured server.</p>')
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
@@ -250,16 +250,17 @@ function render() {
   for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
 
 }
-function edit(type) {
-  $('caption').textContent=type==='note'?'Add note':'Create project'
-  $('entry').value=''
+function edit(type,note) {
+  const target=project
+  $('caption').textContent=note?'Edit note':type==='note'?'Add note':'Create project'
+  $('entry').value=note?.text||''
   $('entry').maxLength=type==='note'?6000:50
   $('entry').rows=type==='note'?6:2
   $('editor').onsubmit=async e=>{
     e.preventDefault()
     try {
       const value=$('entry').value
-      const result=await act(type==='note'?{type,text:value,project}:{type:'newProject',name:value})
+      const result=await act(type==='note'?{type:note?'editNote':type,text:value,project:target,id:note?.id,version:note?.version??0}:{type:'newProject',name:value})
       $('modal').close()
       if(result.id)go('Overview','',result.id)
     } catch(err){alert(err.message)}
@@ -291,7 +292,15 @@ document.addEventListener('click',async e=>{
       }
       case 'create':case 'note':return edit(action)
       case 'deleteProject':if(confirm('Delete this project, conversations and notes?'))await act({type:action,project:id});break
-      case 'deleteNote':if(confirm('Delete this note?'))await act({type:action,id});break
+      case 'editNote':
+      case 'deleteNote':{
+        const note=state.notes.find(n=>n.id===id&&n.project===project)
+        if(!note)return toast('Note unavailable.')
+        if(action==='editNote')return edit('note',note)
+        if(confirm('Delete this note? Existing run history may retain copies.'))
+          await act({type:action,id,project,version:note.version??0})
+        break
+      }
       case 'remove':if(confirm('Delete all local turns in this conversation?')){await act({type:'deleteThread',thread:id});go('Conversations')}break
       case 'cancel':await act({type:'cancel',id});break
       case 'approve':case 'deny':{
