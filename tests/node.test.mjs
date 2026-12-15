@@ -1018,3 +1018,21 @@ test('delegation isolates prompts, limits tokens, rejects recursion and never di
   assert.equal(bodies.length,3)
   assert.equal((await c.state()).notes.length,0)
 })
+
+test('daily series keeps wall time across DST and persists only one cancellable successor',async t=>{
+  const {nextOccurrence}=await import('../engine.mjs')
+  const start=Date.parse('2026-03-07T14:00:00Z')
+  assert.equal(nextOccurrence(start,{repeat:'daily',zone:'America/New_York'},start),Date.parse('2026-03-08T13:00:00Z'))
+  const folder=temp(t),c=await client(t,{folder})
+  const data={type:'run',goal:'/calc 3*3',repeat:'daily',count:3,zone:'UTC',time:Date.now()+600}
+  assert.equal((await c.post('/action',{...data,count:100})).status,400)
+  const id=await c.action(data)
+  const r=await c.until(id,'completed')
+  const next=await c.until(r.nextId,'scheduled')
+  assert.equal(next.series.remaining,1)
+  c.close()
+  const reopened=await client(t,{folder})
+  assert.equal((await reopened.state()).runs.length,2)
+  await reopened.action({type:'cancel',id:next.id})
+  assert.equal((await reopened.state()).runs.filter(active).length,0)
+})

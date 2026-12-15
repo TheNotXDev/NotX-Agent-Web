@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {initial,finish,active,uid} from './engine.mjs'
+import {initial,finish,active,uid,advanceSeries} from './engine.mjs'
 
 // One local writer per data directory. Keep the previous file intact on write errors.
 export function openStore(folder) {
@@ -25,6 +25,7 @@ export function openStore(folder) {
     if(closed) throw Error('Workspace closed')
     const next=structuredClone(state)
     const result=fn(next)
+    advanceSeries(next)
     const tmp=file+'.'+uid()+'.tmp'
     try {
       fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:'wx',flush:true})

@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- D — P11 P12 P13 N12 N13 N16 P10 N14 N15
+- D — P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
@@ -127,3 +127,7 @@ Requires P16. Settings manages schema 1 templates using calc, stats and brief on
 ## N11 — IMPLEMENTED
 
 Requires P02, P16 and P08. Explicit /delegate uses two or three isolated, serial model calls limited to 512 output tokens each and sharing parent budgets. No tool dispatch or recursive delegation. npm test passed 60/60. Python passed 30/30. Isolated package checks and Chromium passed five widths. Next is P11. Phases A–C require final CI on a common head.
+
+## P11 — IMPLEMENTED
+
+Requires P15 and P14 storage primitives. Daily and weekly schedules are limited to 30 runs with an IANA zone. A successful run and its one successor commit atomically. Missed intervals coalesce, failures halt the series. npm test passed 61/61 including spring daylight saving and restart. Nonexistent or repeated local times need wider platform testing. Next is P12.

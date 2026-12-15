@@ -157,10 +157,48 @@ export function addRun(s,data,source='web') {
   check(s.runs.filter(active).length<20,'Queue full.',409)
   check(!s.runs.some(r=>r.thread===thread && active(r)), 'Finish or cancel the active run first.',409)
   const run={id:uid(),thread,project,goal,source,time,at:Date.now(),events:[],status:time>Date.now()?'scheduled':'queued',context:[]}
+  if(data.repeat){
+    check(source==='web'&&time>Date.now()&&time<Date.now()+366*86400000&&
+      ['daily','weekly'].includes(data.repeat)&&Number.isInteger(data.count)&&data.count>=2&&data.count<=30,
+      'Schedule 2–30 daily or weekly runs within the next year.')
+    check(typeof data.zone==='string'&&data.zone.length<=80,'Invalid time zone.')
+    try{new Intl.DateTimeFormat('en',{timeZone:data.zone})}catch{check(false,'Invalid time zone.')}
+    run.series={id:uid(),zone:data.zone,remaining:data.count-1,repeat:data.repeat}
+  }
   record(run,run.status)
   check(s.runs.length<150,'Delete an old conversation to make room.',409)
   s.runs.unshift(run)
   return run.id
+}
+export function nextOccurrence(time,series,now=Date.now()) {
+  const format=new Intl.DateTimeFormat('en-GB',{timeZone:series.zone,year:'numeric',month:'numeric',
+    day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'})
+  const wall=stamp=>{
+    const parts=Object.fromEntries(format.formatToParts(stamp).map(x=>[x.type,Number(x.value)]))
+    return Date.UTC(parts.year,parts.month-1,parts.day,parts.hour,parts.minute,parts.second,stamp%1000)
+  }
+  const interval=(series.repeat==='weekly'?7:1)*86400000
+  const target=wall(time)+Math.max(1,Math.floor((wall(now)-wall(time))/interval)+1)*interval
+  let utc=target
+  for(let i=0;i<3;i++)utc+=target-wall(utc)
+  return utc>now?utc:utc+interval
+}
+// The old run and its single successor are committed in one storage transaction.
+export function advanceSeries(s) {
+  for(const r of [...s.runs]){
+    if(!r.series?.remaining||r.nextId||r.status!=='completed'||s.stopped)continue
+    const time=nextOccurrence(r.time,r.series)
+    try{
+      r.nextId=addRun(s,{project:r.project,thread:r.thread,goal:r.goal,time})
+      const next=s.runs[0]
+      next.destination=r.destination
+      next.series={...r.series,remaining:r.series.remaining-1}
+      record(r,'Next occurrence scheduled')
+    }catch{
+      r.series.remaining=0
+      record(r,'Schedule halted. Check workspace limits.')
+    }
+  }
 }
 export function stopAll(s) {
   s.stopped=true

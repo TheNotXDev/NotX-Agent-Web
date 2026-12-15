@@ -75,6 +75,8 @@ function go(next,target='',pid=project) {
   $('goal').value=drafts.get(draftKey())||''
   $('schedule').hidden=$('picker').hidden=true
   $('when').value=''
+  $('repeat').value=''
+  $('countLabel').hidden=true
   document.body.classList.remove('drawer')
   render()
   $('page').classList.remove('enter')
@@ -160,6 +162,7 @@ function runCard(r) {
   if(r.budget&&r.usage)html+='<small>'+escapeHTML('Tool actions '+r.usage.tools+'/'+r.budget.maxTools+' · Model requests '+r.usage.modelCalls+'/'+r.budget.maxModelCalls+' · Retries '+r.usage.retries+'/'+r.budget.maxRetries)+'</small>'
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
   if(r.usage?.modelCalls)html+=usageSummary([r])
+  if(r.series)html+='<small>'+escapeHTML(r.series.repeat+' · '+r.series.zone+' · '+r.series.remaining+' subsequent occurrences planned')+'</small>'
   if(r.pending)html+=approvalCard(r)
   if(r.status==='running'||r.status==='queued')html+='<p role="status" class="working">'+escapeHTML(r.events.at(-1).label)+'</p>'
   if(r.stream)html+='<small>Receiving response · '+escapeHTML(r.stream.count)+' characters</small><div class="copy">'+escapeHTML(r.stream.text)+'</div>'
@@ -401,7 +404,7 @@ $('composer').onsubmit=async e=>{
   busy=true
   $('send').disabled=true
   try {
-    const result=await api('/action',{type:'run',project,thread,goal:$('goal').value,time})
+    const result=await api('/action',{type:'run',project,thread,goal:$('goal').value,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
     if(draftKey()===sentKey&&$('goal').value===sentGoal)$('goal').value=''
     if(drafts.get(sentKey)===sentGoal)drafts.delete(sentKey)
     await refresh(true)
@@ -426,6 +429,7 @@ $('stop').onclick=async()=>{
   try{await act({type:state.stopped?'resume':'stop'})}catch(e){toast(e.message)}
 }
 for(const [id,k] of Object.entries({timer:'time',attach:'attach',send:'send',menu:'menu'}))$(id).innerHTML=icon(k)
+$('repeat').onchange=()=>{$('countLabel').hidden=!$('repeat').value}
 $('timer').onclick=()=>{$('schedule').hidden=!$('schedule').hidden;$('when').value=''}
 $('attach').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
