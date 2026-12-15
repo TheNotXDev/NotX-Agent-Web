@@ -252,7 +252,7 @@ function render() {
   $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
   $('machine').innerHTML=icon('device')+'<div>Profile · '+escapeHTML(state.profile)+'<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
   $('stop').innerHTML=icon('stop')+(state.stopped?'Resume':'Stop all')
-  $('status').textContent=state.stopped?'Stopped':'Local server'
+  $('status').textContent=state.stopped?'Stopped':state.localOnly?'Local only':'Local server'
   $('status').classList.toggle('off',state.stopped)
   $('hero').hidden=page!=='Overview'
   $('composer').hidden=!(page==='Overview'||(page==='Conversations'&&chain[0]?.source==='web'))
@@ -290,7 +290,7 @@ function render() {
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint, or set NOTX_PROVIDER=ollama with a server root URL. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to eight selected turns go to the configured server.</p>')
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Protocol<select name="adapter"><option value="openai">OpenAI compatible / llama.cpp</option><option value="ollama">Ollama native</option></select></label><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model capability<select name="mode"><option value="tools">Can propose tools</option><option value="answers">Answers only</option></select></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
   if(page==='Integrations'){
-    const setup=state.telegramMode==='off'?
+    const setup=state.localOnly?'<p>External integrations are disabled in local-only mode.</p>':state.telegramMode==='off'?
       '<p>Use a dedicated bot with no webhook. Check your own numeric Telegram ID before connecting. A session ends when NotX shuts down.</p>'+button('bot','Connect Telegram','','primary'):
       state.telegramMode==='session'?'<p>Connected for this session. Disconnecting cancels outstanding Telegram runs.</p>'+button('unbot','Disconnect Telegram','','danger'):
       '<p>Managed by TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env. Restart after changing them.</p>'

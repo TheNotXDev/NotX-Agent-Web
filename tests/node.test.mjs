@@ -1192,3 +1192,26 @@ test('authenticated backups exclude connections and refuse overwrite, tampering 
   writeFileSync(archive,bytes)
   assert.throws(()=>backup('restore',dest+'2',archive,key))
 })
+
+test('local-only suppresses remote providers, bot polling, connectors and shell',async t=>{
+  let requests=0
+  const options={env:{...env,NOTX_LOCAL_ONLY:'1',NOTX_API_BASE:'https://provider.invalid/v1',
+    TELEGRAM_OWNER_ID:'42',TELEGRAM_BOT_TOKEN:'1:fixture',NOTX_MCP_URL:'http://127.0.0.1:2345/mcp',
+    NOTX_DISCORD_CHANNEL:'123456789012345678',NOTX_DISCORD_TOKEN:'fixture'},
+    transport:async(url,opts)=>{
+      requests++
+      assert.equal(url,'http://127.0.0.1:11111/v1/chat/completions')
+      assert.equal(opts.headers.Authorization,undefined)
+      return reply('Ready')
+    }}
+  await assert.rejects(start({...options,folder:temp(t),workspace:temp(t),port:0}),/local-only/)
+  const c=await client(t,options)
+  const state=await c.state()
+  assert(state.localOnly&&!state.model&&!state.mcp)
+  assert.deepEqual(state.connections,{})
+  assert.equal((await c.post('/action',{type:'connectTelegram'})).status,403)
+  await c.until(await c.action({type:'run',goal:'Hello'}),'failed')
+  assert.equal(requests,0)
+  await c.action({type:'local',port:11111,name:'local'})
+  assert.equal(requests,1)
+})

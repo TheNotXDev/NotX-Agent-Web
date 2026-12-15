@@ -39,14 +39,25 @@ async function body(req) {
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
   port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
+  check(['0','1',undefined].includes(env.NOTX_LOCAL_ONLY),'Set NOTX_LOCAL_ONLY to 0 or 1.')
+  const localOnly=env.NOTX_LOCAL_ONLY==='1'
+  const loopback=url=>['127.0.0.1','[::1]'].includes(new URL(url).hostname)
+  if(localOnly){
+    check(!workspace,'Terminal is unavailable in local-only mode.')
+    const send=transport
+    transport=(url,options)=>{
+      check(loopback(url)&&options.redirect==='error','Blocked by local-only mode.',403)
+      return send(url,options)
+    }
+  }
   if(workspace) {
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
   const local={
-    integrations:connectors(env,transport),
-    browser:browserTool(env),
-    mcp:mcpClient(env,transport),
+    integrations:localOnly?{}:connectors(env,transport),
+    browser:localOnly?null:browserTool(env),
+    mcp:localOnly?null:mcpClient(env,transport),
     patch:patchRoot?patchTools(patchRoot):null,
     code:codeRoot?codeIndex(codeRoot):null,
     files:filesRoot?fileTools(filesRoot):null,
@@ -60,7 +71,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   }
   const connections=Object.fromEntries(Object.entries(local.integrations).map(([key,{target,write}])=>[key,{target,write}]))
   const capabilities={onProgress,patch:!!local.patch,shell:!!workspace,files:!!local.files}
-  const fixed=configFor(env)
+  const candidateConfig=configFor(env)
+  const fixed=localOnly&&candidateConfig&&!loopback(candidateConfig.url)?null:candidateConfig
   const budget=executionBudget(env)
   const store=openStore(folder)
   const fromLocal=m=>configFor({...env,NOTX_ANSWER_ONLY:m.answerOnly?'1':'0',NOTX_PROVIDER:m.adapter||'openai',NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+(m.adapter==='ollama'?'':'/v1'),NOTX_MODEL:m.name})
@@ -139,11 +151,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style,onboarded,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,onboarded,skills,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
       if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
+        check(!localOnly,'External integrations disabled.',403)
         await bot.configure(data)
         return json(200,{ok:true})
       }
@@ -232,7 +245,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     })
     origin='http://127.0.0.1:'+server.address().port
     cookie='notx_'+server.address().port+'='+session
-    bot=telegramManager(store,env,wake,exit.signal,transport)
+    bot=localOnly?{state:'Local only',mode:'disabled',cancelCheck(){}}:telegramManager(store,env,wake,exit.signal,transport)
   } catch(e){store.close();throw e}
   const tick=setInterval(wake,750)
   function close() {
@@ -286,9 +299,12 @@ export async function runCli() {
     }
     if(opts.check) {
       executionBudget(opts.env)
-      mcpClient(opts.env)
-      browserTool(opts.env)
-      connectors(opts.env)
+      if(opts.env.NOTX_LOCAL_ONLY==='1')check(!opts.workspace,'Terminal is unavailable in local-only mode.')
+      else {
+        mcpClient(opts.env)
+        browserTool(opts.env)
+        connectors(opts.env)
+      }
       if(opts.patchRoot)patchTools(opts.patchRoot)
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)

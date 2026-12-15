@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- E — N20 R08
+- E — R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
@@ -178,3 +178,7 @@ Runs now filters by active work, schedules, errors and plans, alongside usage an
 ## N19 — IMPLEMENTED
 
 Requires P18. Setup includes project creation, provider setup and visibility of local permission options. Browser tests passed five widths including setup persistence and P18 attention filtering. Next is N20.
+
+## N20 — IMPLEMENTED
+
+Requires P16 and P08. NOTX_LOCAL_ONLY=1 prevents remote provider calls, shell, browser and integrations. Only literal loopback inference allowed, no redirects. The local model service and OS must be independently trusted. npm test passed 71/71 including zero remote requests in the fixture. Next is R08.
