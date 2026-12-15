@@ -285,7 +285,7 @@ export function configFor(env) {
   check(!u.search&&!u.hash&&!u.username&&!u.password &&
     (u.protocol==='https:' || (u.protocol==='http:' && ['127.0.0.1','[::1]','localhost'].includes(u.hostname))), 'Use HTTPS or a local model.')
   const route=adapter==='ollama'?'/api/chat':'/chat/completions'
-  return {...inferenceLimits(env),adapter,url:u.href.replace(/\/$/,'')+route,model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
+  return {...inferenceLimits(env),answerOnly:env.NOTX_ANSWER_ONLY==='1',adapter,url:u.href.replace(/\/$/,'')+route,model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
 }
 // Bound provider I/O even when an adapter ignores AbortSignal.
 async function abortable(signal,operation) {
@@ -435,7 +435,7 @@ async function choose(s,r,config,requestModel) {
   check(config,'No AI model configured. Use /calc, /brief, /stats, /save or /find. See Providers for model setup.',409)
   // A single explicit read request can be proposed before sending any text to a provider.
   // File access and returning the result to the model remain two separate decisions.
-  if(config.files && r.source==='web' && !r.context.length) {
+  if(!config.answerOnly&&config.files && r.source==='web' && !r.context.length) {
     const names=[...r.goal.matchAll(/(?<![\w.\\/:-])([\p{L}\p{N}_][\p{L}\p{N}_.-]*\.(?:md|txt|json|csv))\b/giu)]
     const wantsRead=/^(?:please )?(?:use the read tool\b|read |open the (?:local )?file )/i.test(r.goal)
     const asksAboutFile=/^(?:what|which|when|where|who|how)\b.*\b(?:in|from) (?:the )?(?:local )?file /i.test(r.goal)
@@ -455,6 +455,7 @@ async function choose(s,r,config,requestModel) {
     if(config.files) rules+=' Available: list (input "."), read (open one local filename), create (filename, newline, content). Only plain txt, csv, json and md files in the chosen folder. Never overwrite.'
     if(config.shell||config.files) rules+=' These actions require approval and you can only see the results if the user shares them.'
   }
+  if(config.answerOnly)rules='Answer concisely. You have no tools. Never claim to perform actions.'+(s.style?voice(s.style,r):'')
   const messages=[{role:'system',content:rules}]
   for(const item of history) messages.push({role:'user',content:item.goal},{role:'assistant',content:item.answer.slice(0,3000)})
   messages.push({role:'user',content:r.goal})
@@ -463,6 +464,7 @@ async function choose(s,r,config,requestModel) {
   messages.push(...observations)
   check(!r.context.length||observations.length,'Tool context limit too small. Increase NOTX_TOOL_CHARS.')
   const answer=await requestModel(messages)
+  if(config.answerOnly)return {answer}
   const candidate=answer.match(/^```(?:json)?\s*([\s\S]+?)\s*```$/i)?.[1]||answer
   if(candidate.startsWith('{')) {
     let parsed

@@ -908,3 +908,12 @@ test('native Ollama adapter persists after a live-style probe and reports usage'
   assert.equal(r.answer,'Ready')
   assert.equal(r.usage.inputTokens,34)
 })
+
+test('answers-only model cannot launch actions even when responding with a tool object',async t=>{
+  const content='{"name":"save","input":"unexpected"}'
+  const c=await client(t,{env:{...env,NOTX_ANSWER_ONLY:'1'},transport:async()=>reply(content)})
+  const r=await c.until(await c.action({type:'run',goal:'Explain a tool request'}),'completed')
+  assert.equal(r.usage.tools,0)
+  assert.equal(r.answer,content)
+  assert.equal((await c.state()).notes.length,0)
+})

@@ -50,11 +50,11 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const fixed=configFor(env)
   const budget=executionBudget(env)
   const store=openStore(folder)
-  const fromLocal=m=>configFor({...env,NOTX_PROVIDER:m.adapter||'openai',NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+(m.adapter==='ollama'?'':'/v1'),NOTX_MODEL:m.name})
+  const fromLocal=m=>configFor({...env,NOTX_ANSWER_ONLY:m.answerOnly?'1':'0',NOTX_PROVIDER:m.adapter||'openai',NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+(m.adapter==='ollama'?'':'/v1'),NOTX_MODEL:m.name})
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -126,7 +126,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,adapter:config?.adapter,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
@@ -153,7 +153,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           check(Number.isInteger(data.port)&&data.port>=1024&&data.port<=65535&&data.port!==server.address().port,'Invalid model port.')
           check(typeof data.name==='string'&&/^[a-zA-Z0-9._:/+-]{1,150}$/.test(data.name),'Check model name.')
           check(['openai','ollama'].includes(data.adapter??'openai'),'Unsupported adapter.')
-          settings={port:data.port,name:data.name,adapter:data.adapter??'openai'}
+          settings={port:data.port,name:data.name,answerOnly:data.answerOnly===true,adapter:data.adapter??'openai'}
           candidate=fromLocal(settings)
         }
         check(candidate,'No model configured.')
