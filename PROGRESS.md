@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- A — P06 P07 P16 P15
+- A — P07 P16 P15
 - B — P04 P05 N05 N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
@@ -54,3 +54,7 @@ Requires P03. Local deterministic arithmetic and word counts avoid inference. Ot
 ## N02 — IMPLEMENTED
 
 Requires N01. Settings stores enumerated tone, response detail and sarcasm independently of permissions. Serious English cues and tool failures suppress sarcasm in model instructions. Provider compliance remains unverified with a real model. Corrected sensitive prompt wording. One concurrent run encountered fsync EIO in temporary storage. Fresh probes succeeded, sequential npm test passed 40/40, Chromium passed at all five widths including style changes. Next is P06.
+
+## P06 — IMPLEMENTED
+
+Requires P03 and N01. Prior turns are filtered by thread, project, source, endpoint, model and privacy. Up to eight ranked pairs share 12,000 characters. Tool observations have a separate 32,000 character cap. Older constraints are selected heuristically and can be omitted at capacity. npm test passed 41/41. Next is P07.

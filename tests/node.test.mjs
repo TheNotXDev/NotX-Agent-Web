@@ -652,3 +652,23 @@ test('style is validated, persistent and suppressed for sensitive requests',asyn
   c.close()
   assert.deepEqual((await (await client(t,{folder})).state()).style,style)
 })
+
+test('bounded history retains older constraints and excludes unrelated threads',async t=>{
+  let messages
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    messages=JSON.parse(opts.body).messages
+    return reply('start'+'x'.repeat(4000)+'end')
+  }})
+  const ask=(goal,thread)=>c.action({type:'run',goal,thread}).then(id=>c.until(id,'completed'))
+  const {thread}=await ask('Never change the violet folder.')
+  await ask('other thread only')
+  for(let i=0;i<9;i++)await ask('Discuss topic '+i+' '+ 'a'.repeat(1100),thread)
+  await ask('Continue please',thread)
+  const history=messages.slice(1,-1).map(m=>m.content).join('')
+  assert(history.length<=12000)
+  assert.match(history,/Never change the violet folder/)
+  assert.match(history,/topic 8/)
+  assert.match(history,/\[truncated\]/)
+  assert(!history.includes('other thread only'))
+  assert.equal(messages.at(-1).content,'Continue please')
+})
