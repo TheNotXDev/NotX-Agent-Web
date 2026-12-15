@@ -166,6 +166,7 @@ function runCard(r) {
   if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+button('download','Save as text',r.id,'flat')+'</div>'
   html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
   if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')
+  else if(r.needsModel)html+=state.model?button('continueWithModel','Review and resume',r.id,'primary'):button('go','Connect a model','Providers','primary')
   else if(r.resumable)html+=button('reviewAgain','Request fresh review',r.id,'primary')
   else if(r.source==='web')html+=button('retry','Use this objective again',r.id,'flat')
   return panel(html)
@@ -262,7 +263,7 @@ function render() {
       const data=new FormData(f)
       const submit=f.querySelector('button')
       submit.disabled=true;submit.textContent='Connecting…'
-      try{await act({type:'local',answerOnly:data.get('mode')==='answers',adapter:data.get('adapter'),port:Number(data.get('port')),name:data.get('name').trim()});toast('Local model connected.')}
+      try{await act({type:'local',answerOnly:data.get('mode')==='answers',adapter:data.get('adapter'),port:Number(data.get('port')),name:data.get('name').trim()});toast(state.runs.some(r=>r.needsModel)?'Connected. Review waiting objectives in Runs.':'Local model connected.')}
       catch(error){toast(error.message)}
       finally{submit.disabled=false;submit.textContent='Test and save'}
     }
@@ -343,6 +344,10 @@ document.addEventListener('click',async e=>{
         $('picker').hidden=true
         updateHint()
         $('goal').focus()
+        break
+      case 'continueWithModel':
+        if(confirm('Send this objective and eligible conversation history to '+state.model+' at '+state.endpoint+'?\n\n'+run.goal))
+          await act({type:action,id,model:state.model,endpoint:state.endpoint})
         break
       case 'reviewAgain':await act({type:action,id});break
       case 'retry':$('goal').value=run.goal;updateHint();$('goal').focus();break

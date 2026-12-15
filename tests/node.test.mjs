@@ -941,3 +941,18 @@ test('streaming reconnect gets partial answer and truncated stream cannot comple
     if(done)assert.equal(r.answer,'Hello')
   }
 })
+
+test('missing model resumes once only after explicit destination review',async t=>{
+  let calls=0
+  const c=await client(t,{transport:async()=>{calls++;return reply('Connected')}})
+  const id=await c.action({type:'run',goal:'Explain light'})
+  assert((await c.until(id,'failed')).needsModel)
+  await c.action({type:'local',port:11434,name:'sample'})
+  const resume={type:'continueWithModel',id,model:'sample',endpoint:'http://127.0.0.1:11434'}
+  assert.equal((await c.post('/action',{...resume,model:'other'})).status,409)
+  assert.equal(calls,1)
+  await c.action(resume)
+  await c.until(id,'completed')
+  assert.equal((await c.post('/action',resume)).status,409)
+  assert.equal(calls,2)
+})

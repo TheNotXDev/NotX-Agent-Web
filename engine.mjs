@@ -581,6 +581,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
     r.usage??={tools:0,modelCalls:0,retries:0,activeMs:0}
     r.phaseStarted=performance.now()
     r.strategy??=strategy(r.goal)
+    if(!config&&r.strategy!=='local'&&r.source==='web'&&!r.usage.modelCalls&&!r.usage.tools)r.needsModel=true
     if(r.strategy!=='local'&&config) {
       r.provider=config.url
       r.model=config.model

@@ -176,6 +176,20 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         } finally {probe=null}
       }
       const id=store.change(s=>{
+        if(data.type==='continueWithModel'){
+          const r=s.runs.find(x=>x.id===data.id)
+          check(config&&data.model===config.model&&data.endpoint===new URL(config.url).origin,'Review the connected model first.',409)
+          check(r?.status==='failed'&&r.needsModel&&r.source==='web'&&!s.stopped&&!r.usage.tools&&!r.usage.modelCalls,
+            'Run cannot be resumed.',409)
+          check(s.runs.find(x=>x.thread===r.thread)===r&&s.runs.filter(active).length<20,'Conversation changed or queue full.',409)
+          delete r.needsModel
+          delete r.answer
+          r.status='queued'
+          r.context=[]
+          r.destination=destination()
+          r.events.push({at:Date.now(),label:'Operator confirmed model destination'})
+          return r.id
+        }
         if(data.type==='reviewAgain'){
           const r=s.runs.find(x=>x.id===data.id)
           check(r?.status==='interrupted'&&r.source==='web'&&r.checkpoint&&r.destination===destination()&&!s.stopped,
