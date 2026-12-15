@@ -520,3 +520,76 @@ test('active execution time budget aborts an in-flight model request',async t=>{
   assert.equal(r.usage.modelCalls,1)
   assert.equal(r.usage.tools,0)
 })
+
+test('uncooperative model transport releases both slots and ignores late replies',async t=>{
+  const stalled=[]
+  let calls=0
+  const c=await client(t,{env:{...env,NOTX_MAX_ACTIVE_MS:'1000'},transport:async(_,opts)=>{
+    calls++
+    if(calls>2)return reply('Next run completed.')
+    return new Promise(resolve=>stalled.push({resolve,signal:opts.signal}))
+  }})
+  const first=await c.action({type:'run',goal:'First stalled request.'})
+  const second=await c.action({type:'run',goal:'Second stalled request.'})
+  for(const id of [first,second]){
+    const run=await c.until(id,'failed')
+    assert.match(run.answer,/timed out|time budget/)
+    assert.equal(run.usage.modelCalls,1)
+    assert.equal(run.usage.tools,0)
+  }
+  assert.equal(stalled.length,2)
+  assert(stalled.every(x=>x.signal.aborted))
+  const next=await c.until(await c.action({type:'run',goal:'A fresh request.'}),'completed')
+  assert.equal(next.answer,'Next run completed.')
+  for(const x of stalled)x.resolve(reply('{"name":"calc","input":"2+2"}'))
+  await wait(40)
+  for(const id of [first,second]){
+    const run=await c.until(id,'failed')
+    assert.equal(run.usage.tools,0)
+    assert.equal(run.usage.modelCalls,1)
+  }
+  assert.equal(calls,3)
+})
+test('stalled response stream and cancellation cannot hold an execution slot',async t=>{
+  let cancelled=false,calls=0
+  const c=await client(t,{env:{...env,NOTX_MAX_ACTIVE_MS:'1000'},transport:async()=>{
+    if(++calls>1)return reply('Recovered.')
+    return new Response(new ReadableStream({
+      start(controller){controller.enqueue(new TextEncoder().encode('{"choices":'))},
+      cancel(){cancelled=true;return new Promise(()=>{})}
+    }))
+  }})
+  const run=await c.until(await c.action({type:'run',goal:'Stalled stream.'}),'failed')
+  assert.match(run.answer,/timed out|time budget/)
+  assert.equal(run.usage.modelCalls,1)
+  assert.equal(run.usage.tools,0)
+  assert.equal(cancelled,true)
+  const next=await c.until(await c.action({type:'run',goal:'Another request.'}),'completed')
+  assert.equal(next.answer,'Recovered.')
+})
+test('active time remains monotonic when system clock moves backwards',async t=>{
+  const actualNow=Date.now.bind(Date)
+  const c=await client(t,{env,transport:async()=>{
+    t.mock.method(Date,'now',()=>actualNow()-60000)
+    await wait(60)
+    return reply('Done.')
+  }})
+  const run=await c.until(await c.action({type:'run',goal:'Account active time.'}),'completed')
+  assert(run.usage.activeMs>=50,JSON.stringify(run.usage))
+  assert.equal(run.usage.modelCalls,1)
+})
+test('transient HTTP response with stalled body cancellation still retries',async t=>{
+  let calls=0,cancelled=false
+  const c=await client(t,{env:{...env,NOTX_MAX_MODEL_RETRIES:'1',NOTX_MAX_ACTIVE_MS:'2000'},transport:async()=>{
+    if(++calls>1)return reply('Recovered after retry.')
+    return new Response(new ReadableStream({
+      cancel(){cancelled=true;return new Promise(()=>{})}
+    }),{status:503})
+  }})
+  const run=await c.until(await c.action({type:'run',goal:'Retry response.'}),'completed')
+  assert.equal(run.answer,'Recovered after retry.')
+  assert.equal(cancelled,true)
+  assert.equal(run.usage.modelCalls,2)
+  assert.equal(run.usage.retries,1)
+  assert.equal(calls,2)
+})

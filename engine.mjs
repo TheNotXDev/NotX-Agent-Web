@@ -27,7 +27,7 @@ export function executionBudget(env={}) {
   }
 }
 function elapsedActive(r) {
-  return r.usage.activeMs+(r.phaseStarted===undefined?0:Math.max(0,Date.now()-r.phaseStarted))
+  return r.usage.activeMs+(r.phaseStarted===undefined?0:Math.max(0,performance.now()-r.phaseStarted))
 }
 function pauseActive(r) {
   if(r.usage && r.phaseStarted!==undefined)r.usage.activeMs=elapsedActive(r)
@@ -219,15 +219,40 @@ export function configFor(env) {
     (u.protocol==='https:' || (u.protocol==='http:' && ['127.0.0.1','[::1]','localhost'].includes(u.hostname))), 'Use HTTPS or a local model.')
   return {url:u.href.replace(/\/$/,'')+'/chat/completions',model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
 }
+// Bound provider I/O even when an adapter ignores AbortSignal.
+async function abortable(signal,operation) {
+  signal.throwIfAborted()
+  let onAbort
+  const cancelled=new Promise((_,reject)=>{
+    onAbort=()=>reject(signal.reason)
+    signal.addEventListener('abort',onAbort,{once:true})
+  })
+  try {
+    return await Promise.race([cancelled,Promise.resolve().then(()=>{
+      signal.throwIfAborted()
+      return operation()
+    })])
+  } finally {
+    signal.removeEventListener('abort',onAbort)
+  }
+}
 export async function complete(config,messages,signal,transport=fetch) {
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
-  const res=await transport(config.url,{method:'POST',headers,redirect:'error',signal,
-    body:JSON.stringify({model:config.model,messages,stream:false})})
+  const res=await abortable(signal,async()=>{
+    const response=await transport(config.url,{method:'POST',headers,redirect:'error',signal,
+      body:JSON.stringify({model:config.model,messages,stream:false})})
+    if(signal.aborted) {
+      // A late response cannot dispatch a tool or overwrite a terminal run.
+      if(response.body)void response.body.cancel().catch(()=>{})
+      signal.throwIfAborted()
+    }
+    return response
+  })
   if(!res.ok) {
     const header=res.headers?.get('retry-after')
     const retryAfter=header?(/^\d+$/.test(header)?Number(header)*1000:Math.max(0,Date.parse(header)-Date.now())):0
-    if(res.body)await res.body.cancel().catch(()=>{})
+    if(res.body)void res.body.cancel().catch(()=>{})
     throw Object.assign(new Error('Model returned HTTP '+res.status+'. Check model and credentials.'),{
       status:502,retryable:[429,502,503,504].includes(res.status),retryAfter
     })
@@ -236,12 +261,13 @@ export async function complete(config,messages,signal,transport=fetch) {
   let json=''
   try {
     for(;;) {
-      const {value,done}=await reader.read()
+      const {value,done}=await abortable(signal,()=>reader.read())
       if(done) break
       json+=decoder.decode(value,{stream:true})
       check(json.length<500000,'Model response too large.',502)
     }
-  } finally {await reader.cancel().catch(()=>{})}
+  } finally {void reader.cancel().catch(()=>{})}
+  signal.throwIfAborted()
   const value=JSON.parse(json+decoder.decode()).choices?.[0]?.message?.content
   return clean(value,12000)
 }
@@ -339,7 +365,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
     r.started??=Date.now()
     r.budget??={...budget}
     r.usage??={tools:0,modelCalls:0,retries:0,activeMs:0}
-    r.phaseStarted=Date.now()
+    r.phaseStarted=performance.now()
     if(!localActionSafe(r.goal)&&config) {
       r.provider=config.url
       r.model=config.model

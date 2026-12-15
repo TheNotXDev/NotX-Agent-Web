@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Standalone bridge on Intel; ARM bridge coverage remains in native-obscura.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +59,14 @@ jobs:
           python-version: "3.12"
       - name: Check pinned native stdio browser session and exit
         run: python scripts/check_obscura_session.py
+      - name: Test localhost bridge and request validation (macOS ARM)
+        if: matrix.os == 'macos-latest'
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Check Unix launcher (macOS ARM)
+        if: matrix.os == 'macos-latest'
+        run: |
+          sh -n start.sh
+          sh start.sh --help
 
   browser-smoke:
     runs-on: ubuntu-latest
