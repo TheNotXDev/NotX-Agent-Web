@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- G — R07 R09 R10 R11 R12 R13
+- G — R09 R10 R11 R12 R13
 
 ## P03 — IMPLEMENTED
 
@@ -195,3 +195,7 @@ Requires P07, P13 and P14. Project and conversation deletion prune drafts and at
 - R06 BLOCKED. Documented SSH loopback deployment. Local origin, health and authentication checks passed. No independent VPS or SSH tunnel was tested.
 
 Next is R07. All platform claims require evidence from the current candidate.
+
+## R07 — IMPLEMENTED
+
+Linux x64 Node 24.22.3. node tests/benchmark.mjs measured six simultaneous 40 ms provider fixture calls in 507 ms before queue wake-up on slot release and 200–206 ms in two subsequent samples. Startup 12–25 ms, local calculation median 11–12 ms, state after 20 turns about 18.7 KB and process RSS about 67 MiB. Small synthetic workload only. Next is R09.

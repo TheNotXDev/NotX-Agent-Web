@@ -104,9 +104,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       const controller=new AbortController()
       jobs.set(r.id,controller)
       const signal=AbortSignal.any([exit.signal,controller.signal])
-      execute(store,r.id,config,signal,transport,local,budget).catch(()=>{
+      execute(store,r.id,config,signal,transport,local,budget).then(()=>{if(!closed)setImmediate(wake)}).catch(()=>{
         if(!closed)console.error('Workspace update failed. Check free space and permissions.')
-      }).finally(()=>{jobs.delete(r.id);if(partial.delete(r.id))streamVersion++})
+      }).finally(()=>{
+        jobs.delete(r.id)
+        if(partial.delete(r.id))streamVersion++
+      })
     }
   }
   const server=http.createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
