@@ -40,8 +40,11 @@ export function openStore(folder) {
   try {
     state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):initial()
     change(s=>{
-      for(const r of s.runs) if(active(r)&&r.status!=='scheduled')
+      for(const r of s.runs) if(active(r)&&r.status!=='scheduled') {
+        // An interrupted process cannot measure active time while it was offline.
+        delete r.phaseStarted
         finish(r,'interrupted','NotX restarted. Review and retry manually.')
+      }
     })
     // Scheduler needs only status, not 150 conversations or their text.
     const queue=()=>({stopped:state.stopped,runs:state.runs.filter(active).map(({id,time,status})=>({id,time,status}))})

@@ -4,7 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {randomBytes,createHash} from 'node:crypto'
-import {mutate,execute,check,configFor,complete,active,finish} from './engine.mjs'
+import {mutate,execute,check,configFor,complete,active,finish,executionBudget} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {fileTools} from './files.mjs'
@@ -45,6 +45,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   }
   const capabilities={shell:!!workspace,files:!!local.files}
   const fixed=configFor(env)
+  const budget=executionBudget(env)
   const store=openStore(folder)
   const fromLocal=m=>configFor({NOTX_API_BASE:'http://127.0.0.1:'+m.port+'/v1',NOTX_MODEL:m.name})
   const saved=store.read().local
@@ -73,8 +74,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
       const controller=new AbortController()
       jobs.set(r.id,controller)
-      const signal=AbortSignal.any([exit.signal,controller.signal,AbortSignal.timeout(120000)])
-      execute(store,r.id,config,signal,transport,local).catch(()=>{
+      const signal=AbortSignal.any([exit.signal,controller.signal])
+      execute(store,r.id,config,signal,transport,local,budget).catch(()=>{
         if(!closed)console.error('Workspace update failed. Check free space and permissions.')
       }).finally(()=>{jobs.delete(r.id)})
     }
@@ -109,7 +110,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped}=store.read()
         return json(200,{runs:runs.map(({claim,context,approved,command,provider,...r})=>r),projects,notes,stopped,
-          fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
+          executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
@@ -218,6 +219,7 @@ export async function runCli() {
       opts.env=process.env
     }
     if(opts.check) {
+      executionBudget(opts.env)
       if(opts.filesRoot)fileTools(opts.filesRoot)
       if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
       for(const [name] of files.values())fs.accessSync(path.join(root,name))

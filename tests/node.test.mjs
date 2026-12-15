@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {start} from '../server.mjs'
-import {calculate,initial,mutate,configFor,stopAll,active} from '../engine.mjs'
+import {calculate,initial,mutate,configFor,stopAll,active,executionBudget} from '../engine.mjs'
 import {openStore} from '../store.mjs'
 import {receive,startBot} from '../telegram.mjs'
 import {terminal} from '../terminal.mjs'
@@ -418,4 +418,105 @@ test('scheduled work is never forwarded to a different model after a restart',as
   first.close()
   const other=await client(t,{folder,env})
   await other.until(id,'interrupted')
+})
+
+test('execution budgets reject invalid values and preserve bounded defaults',()=>{
+  assert.deepEqual(executionBudget(),{maxTools:12,maxRetries:2,maxModelCalls:15,maxActiveMs:120000})
+  assert.equal(executionBudget({NOTX_MAX_TOOL_CALLS:'6',NOTX_MAX_MODEL_RETRIES:'1'}).maxModelCalls,8)
+  for(const [key,value] of [['NOTX_MAX_TOOL_CALLS','0'],['NOTX_MAX_TOOL_CALLS','33'],
+    ['NOTX_MAX_MODEL_RETRIES','4'],['NOTX_MAX_MODEL_CALLS','0'],['NOTX_MAX_ACTIVE_MS','999'],
+    ['NOTX_MAX_ACTIVE_MS','600001'],['NOTX_MAX_TOOL_CALLS','3.5']])
+    assert.throws(()=>executionBudget({[key]:value}),new RegExp(key))
+})
+test('six tool actions complete and the final model answer remains permitted',async t=>{
+  let calls=0
+  const c=await client(t,{env:{...env,NOTX_MAX_TOOL_CALLS:'6'},transport:async(_,opts)=>{
+    const n=++calls
+    if(n===7){
+      assert.match(JSON.parse(opts.body).messages.at(-1).content,/12/)
+      return reply('Six calculations completed.')
+    }
+    return reply(JSON.stringify({name:'calc',input:n+'*2'}))
+  }})
+  const r=await c.until(await c.action({type:'run',goal:'Perform six calculations.'}),'completed')
+  assert.equal(r.usage.tools,6)
+  assert.equal(r.usage.modelCalls,7)
+  assert.equal(calls,7)
+  assert.equal(r.budget.maxTools,6)
+  assert.equal(r.events.filter(e=>e.label==='Calculate expression').length,6)
+})
+test('tool and model budgets are enforced by the runtime, not the model',async t=>{
+  let calls=0
+  const transport=async()=>{calls++;return reply('{"name":"calc","input":"2+2"}')}
+  const c=await client(t,{env:{...env,NOTX_MAX_TOOL_CALLS:'2'},transport})
+  const r=await c.until(await c.action({type:'run',goal:'Keep calculating.'}),'failed')
+  assert.match(r.answer,/Tool action budget exhausted/)
+  assert.equal(r.usage.tools,2)
+  assert.equal(r.usage.modelCalls,3)
+  assert.equal(calls,3)
+  const other=await client(t,{env:{...env,NOTX_MAX_MODEL_CALLS:'1'},transport})
+  const limited=await other.until(await other.action({type:'run',goal:'Calculate repeatedly.'}),'failed')
+  assert.match(limited.answer,/Model request budget exhausted/)
+  assert.equal(limited.usage.modelCalls,1)
+  assert.equal(limited.usage.tools,1)
+  const local=await other.until(await other.action({type:'run',goal:'/calc 7*6'}),'completed')
+  assert.equal(local.answer,'42')
+  assert.equal(local.usage.modelCalls,0)
+})
+test('approval pauses active time but does not reset tool or model budgets',async t=>{
+  let calls=0
+  const c=await client(t,{env:{...env,NOTX_MAX_TOOL_CALLS:'1',NOTX_MAX_ACTIVE_MS:'2000'},transport:async()=>{
+    return reply(++calls===1?'{"name":"find","input":"note"}':'{"name":"calc","input":"3+4"}')
+  }})
+  await c.action({type:'note',project:'personal',text:'A note'})
+  const id=await c.action({type:'run',goal:'Find a note and calculate.'})
+  const pending=await c.until(id,'approval')
+  assert.equal(pending.usage.tools,1)
+  assert.equal(pending.usage.modelCalls,1)
+  await wait(2100)
+  await c.action({type:'decision',id,request:pending.pending.id,approve:true})
+  const r=await c.until(id,'failed')
+  assert.match(r.answer,/Tool action budget exhausted/)
+  assert.equal(r.usage.tools,1)
+  assert.equal(r.usage.modelCalls,2)
+  assert.equal(calls,2)
+  assert(r.usage.activeMs<2100)
+})
+test('transient inference failures retry within the budget without replaying tools',async t=>{
+  let calls=0
+  const c=await client(t,{env:{...env,NOTX_MAX_MODEL_RETRIES:'1'},transport:async()=>{
+    calls++
+    if(calls===2)return new Response('unavailable',{status:503})
+    return reply(calls===1?'{"name":"calc","input":"9+9"}':'18')
+  }})
+  const r=await c.until(await c.action({type:'run',goal:'Calculate and report.'}),'completed')
+  assert.equal(r.answer,'18')
+  assert.equal(r.usage.tools,1)
+  assert.equal(r.usage.modelCalls,3)
+  assert.equal(r.usage.retries,1)
+  assert.equal(r.events.filter(e=>e.label==='Calculate expression').length,1)
+  assert(r.events.some(e=>e.label==='Retrying transient model failure'))
+})
+test('non-transient model errors and exhausted retry budgets fail closed',async t=>{
+  for(const [status,retries,expected] of [[401,'2',1],[503,'1',2]]){
+    let calls=0
+    const c=await client(t,{env:{...env,NOTX_MAX_MODEL_RETRIES:retries},transport:async()=>{
+      calls++;return new Response('error',{status})
+    }})
+    const r=await c.until(await c.action({type:'run',goal:'Respond.'}),'failed')
+    assert.equal(calls,expected)
+    assert.equal(r.usage.modelCalls,expected)
+    assert.equal(r.usage.retries,expected-1)
+    assert.equal(r.usage.tools,0)
+  }
+})
+test('active execution time budget aborts an in-flight model request',async t=>{
+  const c=await client(t,{env:{...env,NOTX_MAX_ACTIVE_MS:'1000'},transport:async(_,opts)=>{
+    await wait(5000,undefined,{signal:opts.signal})
+    return reply('too late')
+  }})
+  const r=await c.until(await c.action({type:'run',goal:'Wait for response.'}),'failed')
+  assert.match(r.answer,/timed out|time budget/)
+  assert.equal(r.usage.modelCalls,1)
+  assert.equal(r.usage.tools,0)
 })

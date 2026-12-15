@@ -44,7 +44,18 @@ Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run h
 
 Copy `.env.example` to `.env` and edit it locally. Restrict file access to your OS account. Restart after changes. No external requests are required by the default installation. A model is **not bundled**. For offline natural language work, install and start an OpenAI-compatible model server locally with its model weights downloaded. Set NOTX_API_BASE to its base URL ending in /v1, and NOTX_MODEL to its actual model name. The app appends /chat/completions. For a remote endpoint use HTTPS, add NOTX_API_KEY if required, and check provider costs. Choose Providers → Test connection. Each model turn can send the objective, inserted text, up to four earlier completed turns and approved context. Start a new conversation before switching providers if you want a clean context.
 
-The model can answer directly or propose a tool using a JSON object with name and input. NotX validates tool names, checks permissions, feeds back results and bounded errors, and limits calls to four tools per objective. This needs a model that can follow JSON instructions. It does not guarantee answer accuracy. Two runs can execute at once. There is a 120-second execution budget per active phase. Pending permissions expire on restart.
+The model can answer directly or propose one tool at a time using a JSON object with name and input. NotX validates tool names, checks permissions and feeds back results and bounded errors. A run snapshots operator-configured budgets at first dispatch; tool actions (including requests awaiting approval), model requests (including retries) and active execution time are tracked across approval phases. Waiting for the operator does not consume active time or reset limits. Two runs can execute at once. A final model response is permitted after the last tool if model-request and time budgets remain. Completion still requires checking the actual result; a model answer is not proof of goal acceptance. Pending permissions expire on restart.
+
+Optional per-profile settings in `.env` (restart after changes):
+
+| Setting | Default | Allowed range |
+|---|---:|---:|
+| `NOTX_MAX_TOOL_CALLS` | 12 | 1–32 |
+| `NOTX_MAX_MODEL_RETRIES` | 2 | 0–3 |
+| `NOTX_MAX_MODEL_CALLS` | tool limit + 1 + retry limit | 1–36 |
+| `NOTX_MAX_ACTIVE_MS` | 120000 | 1000–600000 |
+
+Retries apply only to transient HTTP inference responses (429, 502, 503, 504) with bounded backoff and retry budget. Longer provider retry requests stop the run rather than ignoring the provider. Retried requests may be billable. Tool side effects are never automatically retried; existing approval and review requirements still apply. On exhaustion NotX stops the run with a specific error. Cancellation cannot undo completed side effects. Interrupted runs are not automatically resumed. Model-token and cost accounting are separate future work.
 
 ## Optional text files
 
