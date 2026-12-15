@@ -1111,3 +1111,22 @@ test('Telegram rate limit preserves stop access and blocks connector forwarding'
   assert(s.stopped)
   assert(!s.runs.some(active))
 })
+
+test('Discord pins the channel, disables mentions and rate-limits confirmed sends',async t=>{
+  const channel='123456789012345678'
+  let calls=0
+  const c=await client(t,{env:{NOTX_DISCORD_CHANNEL:channel,NOTX_DISCORD_TOKEN:'bot-test-token'},transport:async(url,opts)=>{
+    calls++
+    assert.equal(url,'https://discord.com/api/v10/channels/'+channel+'/messages')
+    assert.deepEqual(JSON.parse(opts.body).allowed_mentions,{parse:[]})
+    return Response.json({id:'123',channel_id:channel,content:'example'})
+  }})
+  for(const status of ['completed','failed']){
+    const id=await c.action({type:'run',goal:'/discord example'})
+    const r=await c.until(id,'approval')
+    assert.equal(calls,status==='completed'?0:1)
+    await c.action({type:'decision',id,request:r.pending.id,approve:true})
+    await c.until(id,status)
+  }
+  assert.equal(calls,1)
+})

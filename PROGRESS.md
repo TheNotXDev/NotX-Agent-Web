@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- D — N14 N15
+- D — N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
@@ -155,3 +155,7 @@ Requires P16. Server-side GitHub token, one configured repository, explicit brow
 ## P10 — IMPLEMENTED
 
 Requires P15 and P16. Telegram rate limits new goals while preserving stop and status. Local connector and skill commands cannot be forwarded. Eight focused Telegram and cancellation tests passed. No live bot configured. Next is N14.
+
+## N14 — IMPLEMENTED
+
+Requires P16. Explicit local outbound Discord messages, one channel, mentions disabled and a rate limit. Focused fixture passed. No live delivery or inbound bot tested. Next is N15.

@@ -44,5 +44,19 @@ export function connectors(env,transport=fetch) {
       return 'Untrusted GitHub content · '+repo+' #'+n+' · '+item.state+'\n'+item.title+'\n'+String(item.body||'').slice(0,5000)
     }}
   }
+  const channel=env.NOTX_DISCORD_CHANNEL,bot=env.NOTX_DISCORD_TOKEN
+  if(bot&&channel){
+    check(/^\d{16,20}$/.test(channel),'Invalid Discord channel.')
+    let last=0
+    available.discord={target:channel,write:true,async run(input,signal){
+      check(input.length<=1800&&!input.includes(bot),'Choose a shorter public message.')
+      check(Date.now()-last>=5000,'Wait before sending another message.',429)
+      last=Date.now()
+      const receipt=await request('https://discord.com/api/v10/channels/'+channel+'/messages',bot,signal,
+        {content:input,allowed_mentions:{parse:[]}},'Bot')
+      check(receipt.channel_id===channel&&receipt.id&&receipt.content===input,'Unconfirmed message. Check Discord before retrying.')
+      return 'Discord accepted message '+receipt.id
+    }}
+  }
   return available
 }
