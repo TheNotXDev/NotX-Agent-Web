@@ -202,6 +202,15 @@ function render() {
   }
   if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
   if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
+  if(page==='Settings') {
+    const select=(key,label,options)=>'<label>'+label+'<select name="'+key+'">'+
+      options.map(([id,text])=>'<option value="'+id+'"'+((state.style?.[key]??(key==='length'?'balanced':null))===id?' selected':'')+'>'+text+'</option>').join('')+'</select></label>'
+    view+=panel('<form id="voice"><h3>Model response style</h3>'+
+      select('tone','Tone',[['neutral','Neutral'],['professional','Professional'],['witty','Intelligent and witty']])+
+      select('sarcasm','Sarcasm in witty mode',[['off','Off'],['light','Light'],['moderate','Moderate']])+
+      select('length','Detail',[['brief','Brief'],['balanced','Balanced'],['detailed','Detailed']])+
+      '<button class="primary">Save style</button></form>')
+  }
   const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
   const focused=document.activeElement
   const restore=focused?.matches('.review textarea, #connect input, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
@@ -209,6 +218,11 @@ function render() {
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
   $('view').innerHTML=view
+  if($('voice'))$('voice').onsubmit=async e=>{
+    e.preventDefault()
+    try{await act({type:'style',...Object.fromEntries(new FormData(e.currentTarget))});toast('Response style saved.')}
+    catch(error){toast(error.message)}
+  }
   if($('search'))$('search').oninput=e=>{
     filter=e.target.value
     $('matches').innerHTML=list(matchingThreads(),'No matching conversations.')

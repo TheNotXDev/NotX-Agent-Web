@@ -108,8 +108,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const tag=store.version()+'-'+bot.state
         res.setHeader('X-Workspace-Version',tag)
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
-        const {runs,projects,notes,stopped}=store.read()
-        return json(200,{runs:runs.map(({claim,context,approved,command,provider,phaseStarted,...r})=>r),projects,notes,stopped,
+        const {runs,projects,notes,stopped,style}=store.read()
+        return json(200,{runs:runs.map(({claim,context,approved,command,provider,phaseStarted,...r})=>r),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }

@@ -41,6 +41,10 @@ def exercise(browser, url, width):
     for name in ("Projects", "Knowledge", "Providers", "Integrations",
                  "Settings", "Runs", "Conversations", "Overview"):
         visit(name)
+    visit("Settings")
+    page.locator("#voice select[name=tone]").select_option("professional")
+    page.get_by_role("button", name="Save style").click()
+    expect(page.get_by_text("Response style saved.")).to_be_visible()
     visit("Integrations")
     page.get_by_role("button", name="Connect Telegram").click()
     expect(page.locator("#botModal")).to_be_visible()

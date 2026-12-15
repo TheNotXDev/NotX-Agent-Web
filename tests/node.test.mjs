@@ -633,3 +633,22 @@ test('route exact local requests without disclosure and distinguish multi-step i
   assert.match(prompts[0],/Answer directly/)
   assert.match(prompts[1],/dependent milestones/)
 })
+
+test('style is validated, persistent and suppressed for sensitive requests',async t=>{
+  const folder=temp(t), prompts=[]
+  const c=await client(t,{folder,env,transport:async(_,opts)=>{
+    prompts.push(JSON.parse(opts.body).messages[0].content)
+    return reply('Response')
+  }})
+  const style={tone:'witty',length:'brief',sarcasm:'light'}
+  await c.action({type:'style',...style})
+  assert.equal((await c.post('/action',{type:'style',...style,tone:'override policy'})).status,400)
+  for(const goal of ['Explain queues','I am scared about a security breach']){
+    await c.until(await c.action({type:'run',goal}),'completed')
+  }
+  assert.match(prompts[0],/light sarcasm/)
+  assert.match(prompts[1],/calm and supportive\. No sarcasm\./)
+  for(const prompt of prompts)assert.match(prompt,/Never request credentials/)
+  c.close()
+  assert.deepEqual((await (await client(t,{folder})).state()).style,style)
+})
