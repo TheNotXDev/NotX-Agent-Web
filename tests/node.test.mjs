@@ -848,3 +848,20 @@ test('inference limits suppress history and cap output without disclosing local 
   assert.equal(body.max_tokens,256)
   assert.equal(r.usage.inputChars,body.messages.reduce((n,m)=>n+m.content.length,0))
 })
+
+test('usage sums reported provider tokens and labels incomplete measurements',async t=>{
+  let n=0
+  const c=await client(t,{env:{...env,NOTX_INPUT_USD_PER_MILLION:'2',NOTX_OUTPUT_USD_PER_MILLION:'4'},
+    transport:async()=>Response.json({
+      choices:[{message:{content:++n===3?'answer':'{"name":"calc","input":"3+4"}'}}],
+      usage:n===2?undefined:{prompt_tokens:100,completion_tokens:25,prompt_tokens_details:{cached_tokens:10}}
+    })})
+  const {usage}=await c.until(await c.action({type:'run',goal:'Check twice'}),'completed')
+  assert.equal(usage.modelCalls,3)
+  assert.equal(usage.measuredCalls,2)
+  assert.equal(usage.inputTokens,200)
+  assert.equal(usage.outputTokens,50)
+  assert.equal(usage.cachedTokens,20)
+  assert.equal(usage.estimatedUSD,0.0006)
+  assert(usage.responseMs>=0)
+})

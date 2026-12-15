@@ -131,6 +131,18 @@ function approvalCard(r) {
     (name==='find'?'<pre>'+escapeHTML(output)+'</pre>':'')+
     '<div class="row">'+button('approve','Approve once',id,'primary')+button('deny','Deny',id)+'</div></div>'
 }
+function usageSummary(runs) {
+  const sum=key=>runs.reduce((total,r)=>total+(r.usage?.[key]||0),0)
+  const calls=sum('modelCalls'),measured=sum('measuredCalls')
+  const parts=[calls+' model requests',sum('retries')+' retries',sum('inputChars')+' input characters',
+    sum('responseMs')+' ms successful response time']
+  if(measured)parts.push(sum('inputTokens')+' input tokens',sum('outputTokens')+' output tokens',
+    'reported for '+measured+'/'+calls+' requests')
+  else if(calls)parts.push('Token totals unavailable')
+  if(runs.some(r=>r.usage?.cachedTokens!==undefined))parts.push(sum('cachedTokens')+' reported cached tokens')
+  if(runs.some(r=>r.usage?.estimatedUSD!==undefined))parts.push('Estimated USD '+sum('estimatedUSD').toFixed(6)+' for priced usage')
+  return '<small>'+escapeHTML(parts.join(' · '))+'</small>'
+}
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
   if(r.steps) {
@@ -143,6 +155,7 @@ function runCard(r) {
   if(r.plan)html+='<details data-run="plan-'+r.id+'"><summary>Proposed plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
   if(r.budget&&r.usage)html+='<small>'+escapeHTML('Tool actions '+r.usage.tools+'/'+r.budget.maxTools+' · Model requests '+r.usage.modelCalls+'/'+r.budget.maxModelCalls+' · Retries '+r.usage.retries+'/'+r.budget.maxRetries)+'</small>'
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
+  if(r.usage?.modelCalls)html+=usageSummary([r])
   if(r.pending)html+=approvalCard(r)
   if(r.status==='running'||r.status==='queued')html+='<p role="status" class="working">'+escapeHTML(r.events.at(-1).label)+'</p>'
   if(r.responseSource==='model')html+='<small>Model response · review claims against the recorded actions.</small>'
@@ -198,7 +211,7 @@ function render() {
     else view=head('Conversations','Open a thread to read its history or continue working.')+
       '<input id="search" type="search" aria-label="Search conversations" placeholder="Search goals and results…" value="'+escapeHTML(filter)+'"><div id="matches">'+list(matchingThreads(),filter?'No matching conversations.':'No conversations yet.')+'</div>'
   }
-  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
+  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+panel('<strong>Project usage</strong>'+usageSummary(runs))+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+

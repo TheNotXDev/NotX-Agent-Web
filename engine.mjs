@@ -270,7 +270,9 @@ function inferenceLimits(env) {
     check(/^\d+$/.test(value)&&Number(value)>=min&&Number(value)<=max,'Invalid '+name)
     return Number(value)
   }
-  return {historyChars:limit('NOTX_HISTORY_CHARS',12000,0,24000),
+  const prices=[env.NOTX_INPUT_USD_PER_MILLION,env.NOTX_OUTPUT_USD_PER_MILLION]
+  if(prices.some(Boolean))check(prices.every(x=>/^\d+(?:\.\d+)?$/.test(x)&&Number(x)<=100000),'Invalid token prices.')
+  return {prices:prices.every(Boolean)?prices.map(Number):undefined,historyChars:limit('NOTX_HISTORY_CHARS',12000,0,24000),
     toolChars:limit('NOTX_TOOL_CHARS',32000,4096,64000),
     outputTokens:limit('NOTX_OUTPUT_TOKENS',undefined,64,32768)}
 }
@@ -298,7 +300,7 @@ async function abortable(signal,operation) {
     signal.removeEventListener('abort',onAbort)
   }
 }
-export async function complete(config,messages,signal,transport=fetch) {
+export async function complete(config,messages,signal,transport=fetch,measure) {
   if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
@@ -331,7 +333,9 @@ export async function complete(config,messages,signal,transport=fetch) {
     }
   } finally {void reader.cancel().catch(()=>{})}
   signal.throwIfAborted()
-  const value=JSON.parse(json+decoder.decode()).choices?.[0]?.message?.content
+  const payload=JSON.parse(json+decoder.decode())
+  const value=payload.choices?.[0]?.message?.content
+  measure?.(payload.usage)
   const content=clean(value,12000)
   check(!config.key||!content.includes(config.key),'Provider returned sensitive credentials. Response discarded.',502)
   return content
@@ -484,7 +488,25 @@ async function boundedModelRequest(store,id,claim,config,messages,signal,transpo
     })
     signal.throwIfAborted()
     try {
-      return await complete(config,messages,signal,transport)
+      const started=performance.now()
+      let report
+      const answer=await complete(config,messages,signal,transport,usage=>{report=usage})
+      signal.throwIfAborted()
+      await store.change(s=>{
+        const r=mustRun(s,id)
+        check(!s.stopped&&r.claim===claim&&r.status==='running','Run is no longer active.',409)
+        const u=r.usage
+        u.responseMs=(u.responseMs||0)+Math.round(performance.now()-started)
+        const input=report?.prompt_tokens,output=report?.completion_tokens
+        if(![input,output].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000))return
+        u.measuredCalls=(u.measuredCalls||0)+1
+        u.inputTokens=(u.inputTokens||0)+input
+        u.outputTokens=(u.outputTokens||0)+output
+        const cached=report.prompt_tokens_details?.cached_tokens
+        if(Number.isSafeInteger(cached)&&cached>=0&&cached<=input)u.cachedTokens=(u.cachedTokens||0)+cached
+        if(config.prices)u.estimatedUSD=(u.inputTokens*config.prices[0]+u.outputTokens*config.prices[1])/1000000
+      })
+      return answer
     } catch(error) {
       signal.throwIfAborted()
       const r=mustRun(store.read(),id)
