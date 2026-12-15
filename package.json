@@ -25,6 +25,7 @@
     "files.mjs",
     "code.mjs",
     "mcp.mjs",
+    "integrations.mjs",
     "browser.mjs",
     "server.mjs",
     "store.mjs",

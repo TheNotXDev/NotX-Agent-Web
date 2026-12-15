@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- D — N16 P10 N14 N15
+- D — P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
@@ -147,3 +147,7 @@ Requires P16. Added explicit origin-reviewed Obscura 0.2.8 navigation, extractio
 ## N13 — IMPLEMENTED
 
 Supported actions are user-initiated clipboard and file picker operations with stop checks and save verification. Browser automation passed all five widths with attachment isolation. Native picker and OS-specific controls remain unverified. No arbitrary desktop control. Next is N16.
+
+## N16 — IMPLEMENTED
+
+Requires P16. Server-side GitHub token, one configured repository, explicit browser approval and opt-in comments only. npm test passed 65/65. Connector tested with a fixture, no live comments sent. Next is P10.

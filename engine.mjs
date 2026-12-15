@@ -88,6 +88,7 @@ export const tools={
   shell: ['Run local command',null],
   list: ['List local text files',null],
   read: ['Read local text file',null],
+  github: ['Access configured GitHub repository',null],
   browse: ['Inspect trusted web page',null],
   mcp: ['Call trusted MCP server',null],
   patch: ['Review source changes',null],
@@ -100,9 +101,11 @@ export const tools={
   find: ['Search project notes',(text,notes)=>notes.filter(n=>n.text.toLowerCase().includes(text.toLowerCase())).map(n=>n.text).join('\n\n').slice(0,6000)||'No matching notes.'],
   save: ['Save project note',null]
 }
+const connectorNames=new Set(['github'])
 const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
+  if(connectorNames.has(name)){check(local?.integrations[name]&&source==='web'&&direct,'Configure this connector for local requests.');return true}
   if(name==='browse'){check(local?.browser&&source==='web'&&direct,'Enable a trusted browser locally.');return true}
   if(name==='mcp'){check(local?.mcp&&source==='web'&&direct,'Use /mcp locally with a trusted server.');return true}
   if(name==='patch'){check(local?.patch&&source==='web','Enable --patch locally.');return true}
@@ -331,7 +334,7 @@ export function mutate(s,a) {
       }
       if(a.approve!==true) return finish(r,'denied','Permission denied.')
       record(r,'Approved · '+name)
-      if (['shell','browse','mcp','patch','code','list','read','create','edit'].includes(name)) {
+      if (['shell',...connectorNames,'browse','mcp','patch','code','list','read','create','edit'].includes(name)) {
         check(r.source==='web' && !s.stopped)
         stepStatus(r,'queued')
         r.approved={name,input,direct,digest:r.pending.digest}
@@ -480,7 +483,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   return content
 }
 function localAction(goal,inspect=false) {
-  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|browse|mcp|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
+  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|github|browse|mcp|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
   if(cmd) {
     const name=cmd[1].toLowerCase()
     return {name,input:name==='list'?'.':inspect?cmd[2]:clean(cmd[2])}
@@ -709,10 +712,11 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
       checkTime(r)
       if(r.approved) {
         const {name,input,direct}=r.approved
-        check(name==='shell'||name==='browse'||name==='mcp'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
+        check(name==='shell'||connectorNames.has(name)||name==='browse'||name==='mcp'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
         requiresApproval(name,r.source,direct,local)
         let result
         switch(name) {
+          case 'github':result={ok:true,output:await local.integrations[name].run(input,signal)};break
           case 'browse': result=await local.browser.run(input,signal);break
           case 'mcp': result=await local.mcp.run(input,signal);break
           case 'patch': result=local.patch.run(input,r.approved.digest);break
@@ -808,7 +812,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         if(action.plan?.length) {
           x.plan=action.plan
           for(const item of action.plan)record(x,'Proposed · '+item)
-        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','browse','mcp','patch','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
+        } else if(!x.plan)x.plan=[tools[name][0],...(['shell',...connectorNames,'browse','mcp','patch','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
         beginStep(x,tools[name][0])
         record(x,tools[name][0])
         if(name==='edit')check(action.direct,'Only explicit /edit requests can replace files.')

@@ -1079,3 +1079,22 @@ test('browser approval is local and rejects non-allowlisted destinations before 
   await c.action({type:'decision',id,request:r.pending.id,approve:true})
   assert.match((await c.until(id,'failed')).answer,/authorized page/)
 })
+
+test('GitHub connector pins the configured repository and denies comments by default',async t=>{
+  let calls=0
+  const c=await client(t,{env:{NOTX_GITHUB_REPO:'TheNotXDev/NotX-Agent-Web',NOTX_GITHUB_TOKEN:'fixture-token'},
+    transport:async(url,opts)=>{
+      calls++
+      assert.equal(url,'https://api.github.com/repos/TheNotXDev/NotX-Agent-Web/pulls/4')
+      assert.equal(opts.method,'GET')
+      return Response.json({number:4,title:'Test PR',state:'open'})
+    }})
+  for(const input of ['pr 4','comment 4\nNo send']){
+    const id=await c.action({type:'run',goal:'/github '+input})
+    const r=await c.until(id,'approval')
+    await c.action({type:'decision',id,request:r.pending.id,approve:true})
+    await c.until(id,input==='pr 4'?'completed':'failed')
+  }
+  assert.equal(calls,1)
+  assert(!JSON.stringify(await c.state()).includes('fixture-token'))
+})

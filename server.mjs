@@ -8,6 +8,7 @@ import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudge
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {browserTool} from './browser.mjs'
+import {connectors} from './integrations.mjs'
 import {mcpClient} from './mcp.mjs'
 import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
@@ -43,6 +44,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
   const local={
+    integrations:connectors(env,transport),
     browser:browserTool(env),
     mcp:mcpClient(env,transport),
     patch:patchRoot?patchTools(patchRoot):null,
@@ -56,6 +58,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     partial.set(id,{claim,text,count})
     streamVersion++
   }
+  const connections=Object.fromEntries(Object.entries(local.integrations).map(([key,{target,write}])=>[key,{target,write}]))
   const capabilities={onProgress,patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const fixed=configFor(env)
   const budget=executionBudget(env)
@@ -64,7 +67,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -136,7 +139,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,skills,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
@@ -146,7 +149,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       }
       for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
         if(typeof value!=='string')continue
-        for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,launch,session])
+        for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,launch,session])
           check(!credential||!value.includes(credential),'Remove credentials before saving.')
       }
       if(['local','disconnect','probe'].includes(data.type)) {
@@ -285,6 +288,7 @@ export async function runCli() {
       executionBudget(opts.env)
       mcpClient(opts.env)
       browserTool(opts.env)
+      connectors(opts.env)
       if(opts.patchRoot)patchTools(opts.patchRoot)
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)

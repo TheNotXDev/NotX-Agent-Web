@@ -99,6 +99,7 @@ const toolHelp={
   read:'Example: /read checklist.md',
   delegate:'Send two or three independent questions to the model, one per line. No tool access.',
   skill:'Use /skill name input. Install local skills in Settings.',
+  github:'Use /github pr 4 or /github issue 1. Comments require write access.',
   browse:'Use /browse https://trusted.example/ to inspect a page.',
   mcp:'Use /mcp list or /mcp toolName followed by a JSON object.',
   patch:'Use /patch with a JSON array of file, find and replace entries.',
@@ -124,6 +125,7 @@ function approvalCard(r) {
     save:'Save this note to the project?',
     list:'List text files in '+escapeHTML(state.filesRoot)+'?',
     read:'Read the file in '+escapeHTML(state.filesRoot)+'?',
+    github:(input.startsWith('comment ')?'Publish this comment to ':'Read from ')+escapeHTML(state.connections.github?.target)+'?',
     browse:'Open this URL with Obscura? Optional field values can be sent immediately by the page. Never enter secrets.',
     mcp:'Send this request to '+escapeHTML(state.mcp)+'? The tool may have external side effects.',
     patch:(r.pending.digest?'Apply these changes and save backups in ':'Read these files to preview proposed changes in ')+escapeHTML(state.patchRoot)+'?',
@@ -254,7 +256,7 @@ function render() {
   updateHint()
   showAttachment()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...(state.browser?['browse']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...Object.keys(state.connections),...(state.browser?['browse']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
@@ -280,6 +282,8 @@ function render() {
     view=head('Integrations','Optional services for this device.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div>'+setup+
       '<h3>Using the bot</h3><p>Send /help in your private chat. Telegram objectives appear in Personal. Review approvals under Runs. Terminal and local files stay on this device.</p><p>Telegram requires internet and a running NotX process. For automatic connection at startup, configure .env.</p>')
   }
+  if(page==='Integrations')for(const [name,item] of Object.entries(state.connections))
+    view+=panel('<strong>'+escapeHTML(name)+'</strong><p>'+escapeHTML(item.target)+' · '+(item.write?'Writes require approval':'Read only')+'</p>')
   if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
   if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
   if(page==='Settings') {
