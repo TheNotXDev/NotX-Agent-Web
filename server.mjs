@@ -1,0 +1,163 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {randomBytes} from 'node:crypto'
+import {mutate,execute,check,configFor,complete,finish} from './engine.mjs'
+import {openStore} from './store.mjs'
+import {startBot} from './telegram.mjs'
+import {terminal} from './terminal.mjs'
+
+const root=fileURLToPath(new URL('.',import.meta.url))
+const files=new Map([
+  ['/', ['app/home.html','text/html; charset=utf-8']],
+  ['/ui.js',['app/ui.js','text/javascript; charset=utf-8']],
+  ['/ui.css',['app/ui.css','text/css; charset=utf-8']],
+  ['/notx.webp',['assets/notx.webp','image/webp']]
+])
+const secret=()=>randomBytes(32).toString('base64url')
+async function body(req) {
+  check(req.headers['content-type']==='application/json','JSON required.',415)
+  const chunks=[]
+  let size=0
+  for await(const buf of req) {
+    size+=buf.length
+    check(size<=48000,'Request too large.',413)
+    chunks.push(buf)
+  }
+  let data
+  try {data=JSON.parse(Buffer.concat(chunks).toString())} catch {}
+  check(data && typeof data==='object'&&!Array.isArray(data),'Invalid JSON.')
+  return data
+}
+export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
+  port=Number(env.PORT||8787),workspace=null,transport=fetch}={}) {
+  check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
+  if(workspace) {
+    workspace=fs.realpathSync(workspace)
+    check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
+  }
+  const config=configFor(env)
+  if(config) config.shell=!!workspace
+  const store=openStore(folder)
+  const exit=new AbortController(),jobs=new Map()
+  const launch=secret(),session=secret()
+  let bot,origin,cookie,closed=false,checking=false
+  function wake() {
+    if(closed)return
+    const state=store.read()
+    for(const [id,control] of jobs) {
+      if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
+    }
+    if(state.stopped)return
+    for (const r of state.runs.reverse()) {
+      if(jobs.size>=2) break
+      if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
+      const controller=new AbortController()
+      jobs.set(r.id,controller)
+      const signal=AbortSignal.any([exit.signal,controller.signal,AbortSignal.timeout(120000)])
+      const shell=workspace?(cmd,sig)=>terminal(cmd,workspace,sig):null
+      execute(store,r.id,config,signal,transport,shell).catch(()=>{
+        if(!closed)console.error('Workspace update failed. Check free space and permissions.')
+      }).finally(()=>{jobs.delete(r.id)})
+    }
+  }
+  const server=http.createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
+    function json(status,payload){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(payload))}
+    try {
+      res.setHeader('Cache-Control','no-store')
+      res.setHeader('X-Content-Type-Options','nosniff')
+      res.setHeader('Referrer-Policy','no-referrer')
+      res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'")
+      check(req.headers.host===origin.slice(7),'Loopback only.',403)
+      if(req.headers.origin) check(req.headers.origin===origin,'Origin rejected.',403)
+      const file=files.get(req.url)
+      if(req.method==='GET' && file) {
+        const bytes=fs.readFileSync(path.join(root,file[0]))
+        res.writeHead(200,{'Content-Type':file[1]})
+        return res.end(bytes)
+      }
+      if(req.method==='GET'&&req.url==='/health') return json(200,{ok:true})
+      check(req.headers['x-notx']==='web','NotX client required.',403)
+      if(req.method==='POST')check(req.headers.origin===origin,'Origin required.',403)
+      if(req.method==='POST'&&req.url==='/login') {
+        check((await body(req)).key===launch,'Open the private URL printed by NotX.',401)
+        res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/')
+        return json(200,{ok:true})
+      }
+      check(req.headers.cookie?.split(/; */).includes(cookie),'Open the private URL printed by NotX.',401)
+      if(req.method==='GET'&&req.url==='/state') {
+        const {runs,projects,notes,stopped}=store.read()
+        return json(200,{runs:runs.map(({claim,context,command,...r})=>r),projects,notes,stopped,
+          model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
+          telegram:bot.state,workspace,platform:process.platform,version:process.version})
+      }
+      check(req.method==='POST'&&req.url==='/action','Not found.',404)
+      const data=await body(req)
+      if(data.type==='probe') {
+        check(config,'No model configured.')
+        check(!checking && !store.read().stopped,'Unavailable while stopped or busy.',409)
+        checking=true
+        try {
+          await complete(config,[{role:'user',content:'Reply with OK.'}],AbortSignal.any([exit.signal,AbortSignal.timeout(20000)]),transport)
+          return json(200,{ok:true})
+        } finally {checking=false}
+      }
+      const id=store.change(s=>mutate(s,data))
+      wake()
+      json(200,{ok:true,id})
+    } catch(e) {
+      json(e.status||500,{error:e.status?e.message:'Request failed. Check model connectivity and disk access.'})
+    }
+  })
+  server.maxConnections=40
+  try {
+    await new Promise((resolve,reject)=>{
+      server.once('error',reject)
+      server.listen(port,'127.0.0.1',resolve)
+    })
+    origin='http://127.0.0.1:'+server.address().port
+    cookie='notx_'+server.address().port+'='+session
+    bot=startBot(store,env,wake,exit.signal,transport)
+  } catch(e){store.close();throw e}
+  const tick=setInterval(wake,750)
+  function close() {
+    if(closed)return
+    closed=true
+    clearInterval(tick)
+    exit.abort()
+    server.close()
+    server.closeAllConnections()
+    store.close()
+  }
+  return {origin,url:origin+'/#'+launch,close}
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  try {
+    const args=process.argv.slice(2)
+    if(args.includes('--help')) {
+      console.log('node server.mjs [--check] [--terminal <working-directory>] [--port <number>]')
+    } else {
+      const dot=path.join(root,'.env')
+      if(fs.existsSync(dot)) process.loadEnvFile(dot)
+      const opts={}
+      while(args.length) {
+        const arg=args.shift()
+        if(arg==='--terminal') opts.workspace=fs.realpathSync(args.shift())
+        else if(arg==='--port') opts.port=Number(args.shift())
+        else if(arg==='--check') opts.check=true
+        else throw Error('Unknown option. Use --help.')
+      }
+      if(opts.check) {
+        for(const [name] of files.values())fs.accessSync(path.join(root,name))
+        console.log('Node',process.version,process.platform,'· app assets OK · model',configFor(process.env)?'configured':'off','· connectivity not tested')
+      } else {
+        const app=await start(opts)
+        console.log('\nNotX Web · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Ctrl+C to stop')
+        for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
+      }
+    }
+  } catch(e){console.error('NotX could not start.',e.code||'Check settings.',e.status?e.message:'Use --help or see README.md.');process.exitCode=1}
+}

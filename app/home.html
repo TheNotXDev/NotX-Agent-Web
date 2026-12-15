@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0f"><title>NotX • Local workspace</title>
+<link rel="icon" href="/notx.webp"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
+</head><body>
+<div id="lock" class="center"><img src="/notx.webp" alt=""><h1>NotX</h1><p id="lockText">Opening local workspace…</p></div>
+<div id="shell" hidden>
+<button id="shade" aria-label="Close menu"></button>
+<aside>
+<div class="brand"><img src="/notx.webp" alt="">NotX</div>
+<button id="new" class="primary">New objective</button>
+<label for="project">WORKSPACE</label><select id="project"></select>
+<nav id="nav"></nav>
+<div class="spacer"></div>
+<div id="machine"></div>
+</aside>
+<main>
+<header><button id="menu" aria-label="Open menu"></button><b id="title"></b><div class="spacer"></div><span id="status"></span><button id="stop"></button></header>
+<div id="page">
+<section id="hero">
+<div><div class="eyebrow">NOTX AGENT</div><h1>What should we<br>work on<span>?</span></h1><p>You set the goal. I’ll find my path.</p></div>
+<img src="/notx.webp" alt="NotX mascot">
+</section>
+<div id="view"></div>
+<form id="composer">
+<textarea aria-label="Objective" id="goal" rows="3" maxlength="6000" required placeholder="Describe a goal or type / for local tools…"></textarea>
+<div id="picker" hidden></div>
+<div class="row controls">
+<button type="button" id="attach" title="Insert text file" aria-label="Insert text file"></button>
+<input id="file" type="file" accept=".txt,.md,.csv,.json" hidden>
+<button type="button" id="tools">Tools</button>
+<button type="button" id="timer" title="Schedule once" aria-label="Schedule once"></button>
+<div class="spacer"></div><span id="model"></span>
+<button id="send" class="primary" aria-label="Run objective"></button>
+</div>
+<label id="schedule" hidden>Run once at local time<input type="datetime-local" id="when"></label>
+</form>
+<div id="after"></div>
+</div>
+</main>
+</div>
+<dialog id="modal"><form id="editor"><h2 id="caption"></h2><textarea id="entry" required rows="6"></textarea><div class="row"><button type="button" id="dismiss">Cancel</button><button class="primary">Save</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

@@ -1,0 +1,246 @@
+const $=id=>document.getElementById(id)
+const paths={
+  Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  Conversations:'M4 4h16v13H9l-5 4zM8 9h8M8 13h5',
+  Projects:'M3 6V4h7l2 3h9v13H3zM3 10h18',
+  Knowledge:'M5 3h14v18H6a2 2 0 0 1-2-2V5zM4 17h15M9 7h6M9 11h4',
+  Runs:'M2 12h5l3-9 4 18 3-9h5',
+  Providers:'M12 2l10 6-10 6L2 8zM2 12l10 6 10-6M2 16l10 6 10-6',
+  Integrations:'M9 15l6-6M8 10l-3 3a4 4 0 0 0 6 6l3-3M16 14l3-3a4 4 0 0 0-6-6l-3 3',
+  Settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
+  plus:'M12 5v14M5 12h14',stop:'M5 5h14v14H5z',menu:'M3 6h18M3 12h18M3 18h18',
+  send:'M12 20V4M5 11l7-7 7 7',attach:'M20 11L11 20A6 6 0 0 1 3 12L13 2A4 4 0 0 1 19 8L9 18A2 2 0 0 1 6 15L15 6',
+  time:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+  device:'M3 4h18v13H3zM8 21h8M12 17v4',calc:'M4 2h16v20H4zM8 7h8M8 12h1m6 0h1M8 17h1m6 0h1',
+  brief:'M4 5h16M4 10h16M4 15h10M4 20h6',save:'M4 4h16v12l-5 5H4zM15 21v-6h5M8 9h8'
+}
+const icon=name=>'<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
+const escapeHTML=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const time=n=>new Date(n).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+const button=(action,text,id='',cls='')=>'<button type="button" class="'+cls+'" data-action="'+action+'" data-id="'+escapeHTML(id)+'">'+text+'</button>'
+const panel=body=>'<section class="panel">'+body+'</section>'
+const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
+const pages=Object.keys(paths).slice(0,8)
+let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
+const drafts=new Map()
+const draftKey=()=>project+'/'+thread
+function toast(msg) {
+  $('toast').textContent=msg
+  $('toast').hidden=false
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$('toast').hidden=true,4500)
+}
+async function api(route,data) {
+  const res=await fetch(route,{method:data?'POST':'GET',headers:{'X-NotX':'web','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(25000)})
+  const value=await res.json()
+  if(res.status===401) {
+    $('shell').hidden=true
+    $('lock').hidden=false
+    $('lockText').textContent='Open the private link printed in the terminal after starting NotX.'
+    state=null
+  }
+  if(!res.ok) throw Error(value.error||'Request failed')
+  return value
+}
+async function refresh(force=false) {
+  const token=++revision
+  const data=await api('/state')
+  if(token!==revision)return
+  const signature=JSON.stringify(data)
+  if(!force && signature===last)return
+  state=data;last=signature
+  if(!state.projects.some(p=>p.id===project))project='personal'
+  if(thread&&!state.runs.some(r=>r.thread===thread)) thread=''
+  render()
+}
+async function act(data) {
+  const result=await api('/action',data)
+  await refresh(true)
+  return result
+}
+function go(next,target='',pid=project) {
+  drafts.set(draftKey(),$('goal').value)
+  project=pid;thread=target;page=next
+  $('goal').value=drafts.get(draftKey())||''
+  $('schedule').hidden=$('picker').hidden=true
+  $('when').value=''
+  document.body.classList.remove('drawer')
+  render()
+  $('page').classList.remove('enter')
+  void $('page').offsetWidth
+  $('page').classList.add('enter')
+  window.scrollTo(0,0)
+}
+function list(runs,empty='No runs in this project yet.') {
+  return runs.map(r=>button('detail',icon(r.source==='web'?'Conversations':'Integrations')+
+    '<div><strong>'+escapeHTML(r.goal)+'</strong><small>'+escapeHTML(r.source)+' · '+time(r.at)+'</small></div>'+badge(r),r.id,'item')).join('')||'<p>'+empty+'</p>'
+}
+function badge(r){return '<span class="badge '+r.status+'">'+r.status+'</span>'}
+function runCard(r) {
+  let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
+  if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
+  if(r.pending) {
+    const title=r.pending.name==='shell'?'Run this command as your OS user in '+escapeHTML(state.workspace)+'? It can change files, install software or access private data. This is not a sandbox.':
+      r.pending.name==='save'?'Add this note to the project?':r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send matching notes to your Telegram chat?':'Share matching notes with the model for this run?'
+    html+='<p class="approval">'+title+'</p><pre dir="ltr">'+escapeHTML(r.pending.input)+'</pre><div class="row">'+button('approve','Approve once',r.pending.id,'primary')+button('deny','Deny',r.pending.id)+'</div>'
+  }
+  if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div>'
+  html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
+  if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')
+  else if(r.source==='web')html+=button('retry','Use this objective again',r.id,'flat')
+  return panel(html)
+}
+function cards() {
+  return '<div class="cards">'+[['brief','Extract key lines','Paste text'],['calc','Calculate','Math expression'],['save','Save a note','Project memory']].map(([k,n,d])=>button('tool',icon(k)+n+'<small>'+d+'</small>',k,'card')).join('')+'</div>'
+}
+function render() {
+  if(!state)return
+  const runs=state.runs.filter(r=>r.project===project)
+  const chain=runs.filter(r=>r.thread===thread).reverse()
+  const threads=runs.filter((r,i)=>runs.findIndex(x=>x.thread===r.thread)===i)
+  const pending=state.runs.filter(r=>r.status==='approval')
+  $('lock').hidden=true
+  $('shell').hidden=false
+  $('title').textContent=page
+  $('project').innerHTML=state.projects.map(p=>'<option value="'+p.id+'">'+escapeHTML(p.name)+'</option>').join('')
+  $('project').value=project
+  $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
+  $('machine').innerHTML=icon('device')+'<div>Local workspace<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
+  $('stop').innerHTML=icon('stop')+(state.stopped?'Resume':'Stop all')
+  $('status').textContent=state.stopped?'Stopped':'Local server'
+  $('status').classList.toggle('off',state.stopped)
+  $('hero').hidden=page!=='Overview'
+  $('composer').hidden=!(page==='Overview'||(page==='Conversations'&&chain[0]?.source==='web'))
+  $('send').disabled=busy||state.stopped
+  $('model').textContent=state.model||'Local tools'
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  let view='',after=''
+  if(page==='Overview') {
+    after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
+    if(pending.length)view=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
+  }
+  if(page==='Conversations'){
+    if(thread)view='<div class="row">'+button('go','All conversations','Conversations')+'<div class="spacer"></div>'+button('remove','Delete conversation',thread,'danger')+'</div>'+chain.map(runCard).join('')
+    else view=head('Conversations','Open a thread to read its history or continue working.')+list(threads)
+  }
+  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+list(runs)
+  if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
+  if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('deleteNote','Delete',n.id)+'</div>')).join('')
+  if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
+    '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to four recent turns go to the configured server.</p>')
+  if(page==='Integrations')view=head('Integrations','Optional services for this installation.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div><p>Use a dedicated bot in a private chat. Set TELEGRAM_BOT_TOKEN and your numeric TELEGRAM_OWNER_ID in .env, then restart NotX. Keep the token private.</p><p>Send /help for commands. Review approvals here. Telegram needs internet and a running NotX process. Terminal access stays local.</p>')
+  if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. Output stays in local run history.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
+  const open=[...document.querySelectorAll('details[open]')].map(d=>d.dataset.run)
+  $('view').innerHTML=view
+  $('after').innerHTML=after
+  for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
+}
+function edit(type) {
+  $('caption').textContent=type==='note'?'Add note':'Create project'
+  $('entry').value=''
+  $('entry').maxLength=type==='note'?6000:50
+  $('entry').rows=type==='note'?6:2
+  $('editor').onsubmit=async e=>{
+    e.preventDefault()
+    try {
+      const value=$('entry').value
+      const result=await act(type==='note'?{type,text:value,project}:{type:'newProject',name:value})
+      $('modal').close()
+      if(result.id)go('Overview','',result.id)
+    } catch(err){alert(err.message)}
+  }
+  $('modal').showModal()
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-action]')
+  if(!b||!state)return
+  const {action,id}=b.dataset
+  const run=state.runs.find(r=>r.id===id)
+  try {
+    switch(action) {
+      case 'go':return go(id)
+      case 'open':return go('Overview','',id)
+      case 'detail':go('Conversations',run.thread,run.project);window.scrollTo(0,document.body.scrollHeight);return
+      case 'create':case 'note':return edit(action)
+      case 'deleteProject':if(confirm('Delete this project, conversations and notes?'))await act({type:action,project:id});break
+      case 'deleteNote':if(confirm('Delete this note?'))await act({type:action,id});break
+      case 'remove':if(confirm('Delete all local turns in this conversation?')){await act({type:'deleteThread',thread:id});go('Conversations')}break
+      case 'cancel':await act({type:'cancel',id});break
+      case 'approve':case 'deny':{
+        const r=state.runs.find(x=>x.pending?.id===id)
+        if(!r)throw Error('This request is no longer pending.')
+        if(action==='approve'&&r.pending.name==='shell'&&!confirm('Execute as your OS user?\n\n'+r.pending.input))return
+        await act({type:'decision',id:r.id,request:id,approve:action==='approve'})
+        break
+      }
+      case 'tool':
+        $('goal').value='/'+id+' '+$('goal').value.replace(/^\/\w*\s*/,'')
+        $('picker').hidden=true
+        $('goal').focus()
+        break
+      case 'retry':$('goal').value=run.goal;$('goal').focus();break
+      case 'probe':b.disabled=true;await act({type:'probe'});toast('Model replied.');break
+      case 'export':{
+        const url=URL.createObjectURL(new Blob([JSON.stringify({projects:state.projects,notes:state.notes,runs:state.runs},null,2)],{type:'application/json'}))
+        const link=document.createElement('a')
+        link.href=url;link.download='notx-export.json';link.click()
+        setTimeout(()=>URL.revokeObjectURL(url),2000)
+      }
+    }
+  } catch(err){toast(err.message)} finally {b.disabled=false}
+})
+$('composer').onsubmit=async e=>{
+  e.preventDefault()
+  if(busy||state.stopped)return
+  const time=$('when').value?new Date($('when').value).getTime():0
+  if(time && time<=Date.now())return toast('Choose a future time.')
+  busy=true
+  $('send').disabled=true
+  try {
+    const result=await api('/action',{type:'run',project,thread,goal:$('goal').value,time})
+    $('goal').value=''
+    await refresh(true)
+    const r=state.runs.find(x=>x.id===result.id)
+    if(r)go('Conversations',r.thread,r.project)
+    window.scrollTo(0,document.body.scrollHeight)
+  } catch(err){toast(err.message)}finally{busy=false;$('send').disabled=!!state?.stopped}
+}
+$('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('composer').requestSubmit()}}
+$('goal').oninput=()=>{$('picker').hidden=$('goal').value!=='/'}
+$('new').innerHTML=icon('plus')+'New objective'
+$('new').onclick=()=>{go('Overview');$('goal').value='';$('goal').focus()}
+$('project').onchange=e=>go('Overview','',e.target.value)
+$('tools').onclick=()=>$('picker').hidden=!$('picker').hidden
+$('dismiss').onclick=()=>$('modal').close()
+$('menu').onclick=()=>document.body.classList.add('drawer')
+$('shade').onclick=()=>document.body.classList.remove('drawer')
+document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('drawer')}
+$('stop').onclick=async()=>{
+  if(state.stopped&&!confirm('Allow new runs?'))return
+  try{await act({type:state.stopped?'resume':'stop'})}catch(e){toast(e.message)}
+}
+for(const [id,k] of Object.entries({timer:'time',attach:'attach',send:'send',menu:'menu'}))$(id).innerHTML=icon(k)
+$('timer').onclick=()=>{$('schedule').hidden=!$('schedule').hidden;$('when').value=''}
+$('attach').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+  const f=e.target.files[0]
+  e.target.value=''
+  if(!f)return
+  if(f.size>24000)return toast('Choose a smaller text file.')
+  const text=await f.text()
+  const value=$('goal').value+'\n'+text
+  if(text.includes('\0')||value.length>6000)return toast('Use plain text up to 6,000 characters total.')
+  $('goal').value=value
+  toast('Text inserted. Review before sending.')
+}
+async function boot(){
+  const key=location.hash.slice(1)
+  history.replaceState(null,'','/')
+  if(key)await api('/login',{key})
+  await refresh(true)
+  setInterval(async()=>{
+    if(!state||document.hidden||busy)return
+    try{await refresh()}catch{last='';$('status').textContent='Disconnected';$('status').classList.add('off')}
+  },1600)
+}
+boot().catch(e=>$('lockText').textContent=e.message)
