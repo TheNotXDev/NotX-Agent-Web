@@ -95,6 +95,7 @@ const toolHelp={
   find:'Enter a search term after /find.',
   list:'List supported files in the selected folder.',
   read:'Example: /read checklist.md',
+  edit:'Use /edit filename.md, then a new line and the full replacement. Review before writing.',
   create:'Use /create checklist.md, then a new line with the file contents. Use Shift+Enter on desktop.',
   shell:'Enter a single command for review. It runs with your account permissions.'
 }
@@ -115,11 +116,13 @@ function approvalCard(r) {
     save:'Save this note to the project?',
     list:'List text files in '+escapeHTML(state.filesRoot)+'?',
     read:'Read the file in '+escapeHTML(state.filesRoot)+'?',
+    edit:r.pending.digest?'Replace the file and keep a private backup in the folder?':'Read the current file for a local comparison? This step makes no changes.',
     create:'Create this file in '+escapeHTML(state.filesRoot)+'? Existing files will not be overwritten.',
     find:r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send these matching notes to your Telegram chat?':
       'Share the following notes with '+model+' for this run?'+(r.source==='telegram'?' The response goes to Telegram.':'')
   }[name]
-  return '<div class="review"><strong>'+title+'</strong><pre dir="ltr">'+escapeHTML(input)+'</pre>'+
+  const comparison=r.pending.digest?'<h4>Before</h4><pre>'+escapeHTML(r.pending.before)+'</pre><h4>After · '+escapeHTML(input.split('\n')[0])+'</h4>':''
+  return '<div class="review"><strong>'+title+'</strong>'+comparison+'<pre dir="ltr">'+escapeHTML(comparison?input.slice(input.indexOf('\n')+1):input)+'</pre>'+
     (name==='find'?'<pre>'+escapeHTML(output)+'</pre>':'')+
     '<div class="row">'+button('approve','Approve once',id,'primary')+button('deny','Deny',id)+'</div></div>'
 }
@@ -175,7 +178,7 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.filesRoot?['list','read','create']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')

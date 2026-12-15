@@ -33,6 +33,7 @@ def exercise(browser, url, width):
     def send(text):
         page.locator("#goal").fill(text)
         page.locator("#send").click()
+        expect(page.locator("#goal")).to_have_value("")
 
     page.goto(url)
     expect(page.locator("#goal")).to_be_visible()
@@ -79,6 +80,12 @@ def exercise(browser, url, width):
     send(f"/create sample-{width}.txt\nLocal workspace")
     page.get_by_role("button", name="Approve once").click()
     expect(page.locator(".copy").last).to_contain_text("Created and verified")
+    send(f"/edit sample-{width}.txt\nReviewed replacement")
+    page.get_by_role("button", name="Approve once").click()
+    expect(page.get_by_role("heading", name="Before", exact=True)).to_be_visible()
+    expect(page.locator(".review pre").first).to_have_text("Local workspace")
+    page.get_by_role("button", name="Approve once").click()
+    expect(page.locator(".copy").last).to_contain_text("Replaced and verified")
     visit("Overview")
     page.locator("#stop").click()
     expect(page.locator("#send")).to_be_disabled()

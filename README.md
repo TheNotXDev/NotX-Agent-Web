@@ -67,7 +67,7 @@ Start with `node server.mjs --files .` from a trusted folder, replacing the dot 
 - Run a calculation
 ```
 
-Operations require approval. Only regular UTF-8 .txt, .md, .csv and .json files directly in this directory are supported. No recursive scans, hidden files or overwrites. Reading is limited to 24 KB and 12,000 characters. Creation uses the 6,000-character limit for objectives. Results of model-requested operations stay local until you review and share them. This option works without enabling shell access. Do not use a folder that untrusted users can modify.
+Operations require approval. Only regular UTF-8 .txt, .md, .csv and .json files directly in this directory are supported. No recursive scans or access to hidden files. Creation never overwrites. For local replacement use `/edit checklist.md` followed by a newline and the full new text. Approve reading first, then compare the old and new content before approving replacement. A changed snapshot requires a new review. A successful edit leaves a hidden .notx-UUID.bak file beside the original. Restore it manually in a trusted file manager. Protect and delete backups separately. Reading is limited to 24 KB and 12,000 characters. Creation uses the 6,000-character limit for objectives. Results of model-requested operations stay local until you review and share them. This option works without enabling shell access. Do not use a folder that untrusted users can modify.
 
 ## Terminal and installations
 

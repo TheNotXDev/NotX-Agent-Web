@@ -1,4 +1,5 @@
-// Explicitly selected, trusted local folder. No recursive walks or overwrites.
+// Explicitly selected, trusted local folder. Replacements require a reviewed snapshot.
+import {createHash,randomUUID} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {check} from './engine.mjs'
@@ -12,7 +13,7 @@ export function fileTools(directory) {
   const root=fs.realpathSync(directory)
   const identity=fs.statSync(root)
   check(identity.isDirectory(),'Choose an existing folder.')
-  function use(name,input) {
+  function use(name,input,expected) {
     const current=fs.lstatSync(root)
     check(!current.isSymbolicLink()&&current.dev===identity.dev&&current.ino===identity.ino,
       'The folder changed. Restart NotX.')
@@ -33,6 +34,25 @@ export function fileTools(directory) {
     const [file,...lines]=input.split(/\r?\n/)
     check(valid(file),'Use a plain .txt, .md, .csv or .json filename in the chosen folder.')
     const target=path.join(root,file)
+    if(name==='edit') {
+      const text=lines.join('\n')
+      check(text.trim()&&!text.includes('\0')&&Buffer.byteLength(text)<=max,'Include replacement text.')
+      const previous=use('snapshot',file)
+      if(!expected)return {before:previous.text,digest:previous.digest}
+      check(expected===previous.digest,'File changed since preview. Review again.')
+      const id=randomUUID()
+      const tmp=path.join(root,'.notx-'+id+'.tmp')
+      const backup='.notx-'+id+'.bak'
+      fs.writeFileSync(tmp,text,{flag:'wx',mode:0o600,flush:true})
+      try {
+        check(fs.readFileSync(tmp,'utf8')===text,'Replacement verification failed.')
+        fs.writeFileSync(path.join(root,backup),previous.bytes,{flag:'wx',mode:0o600,flush:true})
+        check(use('snapshot',file).digest===expected,'File changed since preview. Review again.')
+        fs.renameSync(tmp,target)
+        check(use('snapshot',file).text===text,'Replacement could not be verified. Backup: '+backup)
+        return 'Replaced and verified '+file+' · Local backup: '+backup
+      } finally {fs.rmSync(tmp,{force:true})}
+    }
     if(name==='create') {
       const text=lines.join('\n')
       check(text.trim() && !text.includes('\0') && Buffer.byteLength(text)<=max,
@@ -51,7 +71,7 @@ export function fileTools(directory) {
         throw Object.assign(new Error(e.code==='EEXIST'?'File already exists. Nothing overwritten.':'Could not write file. Check the folder.'),{status:409})
       } finally {if(fd!==undefined)fs.closeSync(fd)}
     }
-    check(name==='read' && !lines.length,'Use /read filename.txt')
+    check(['read','snapshot'].includes(name) && !lines.length,'Use /read filename.txt')
     const stat=fs.lstatSync(target)
     check(stat.isFile()&&stat.nlink===1&&stat.size<=max,'Select one regular text file up to 24 KB.')
     const fd=fs.openSync(target,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0)|(fs.constants.O_NONBLOCK||0))
@@ -65,11 +85,13 @@ export function fileTools(directory) {
       try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,count))}
       catch {check(false,'Choose UTF-8 text.')}
       check(!text.includes('\0')&&text.length<=12000,'Use plain text up to 12,000 characters.')
+      if(name==='snapshot')return {text,bytes:bytes.subarray(0,count),
+        digest:createHash('sha256').update(bytes.subarray(0,count)).digest('hex')}
       return text||'(Empty file)'
     } finally {fs.closeSync(fd)}
   }
-  return {root,run(name,input){
-    try{return {ok:true,output:use(name,input)}}
+  return {root,run(name,input,expected){
+    try{return {ok:true,output:use(name,input,expected)}}
     catch(e){return {ok:false,output:e.status?e.message:'File unavailable. Check name and permissions.'}}
   }}
 }

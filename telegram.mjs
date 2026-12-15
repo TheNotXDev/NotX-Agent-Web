@@ -18,7 +18,7 @@ export function receive(s,update,owner) {
     return 'Cancelled.'
   }
   if(/^\/shell\b/i.test(text)) return 'Terminal is local only.'
-  if(/^\/(read|list|create)\b/i.test(text))return 'Files are local only.'
+  if(/^\/(read|list|create|edit)\b/i.test(text))return 'Files are local only.'
   try {
     addRun(s,{goal:text,thread:s.telegram.thread},'telegram')
     return 'Queued in NotX.'

@@ -749,3 +749,31 @@ test('terminal reports real exit status and excludes unrelated parent environmen
   assert.match(verbose.output,/\[truncated\]$/)
   assert(verbose.output.length<=12000)
 })
+
+test('local edit binds two approvals to a snapshot and preserves a recovery copy',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const filesRoot=temp(t),file=join(filesRoot,'sample.md')
+  writeFileSync(file,'original')
+  const c=await client(t,{filesRoot})
+  async function preview(){
+    const id=await c.action({type:'run',goal:'/edit sample.md\nupdated'})
+    const first=await c.until(id,'approval')
+    assert(!first.pending.digest)
+    await c.action({type:'decision',id,request:first.pending.id,approve:true})
+    const second=await c.until(id,'approval')
+    assert.equal(second.pending.before,readFileSync(file,'utf8'))
+    assert.notEqual(first.pending.id,second.pending.id)
+    assert.equal((await c.post('/action',{type:'decision',id,request:first.pending.id,approve:true})).status,409)
+    return {type:'decision',id,request:second.pending.id,approve:true}
+  }
+  const stale=await preview()
+  writeFileSync(file,'external')
+  await c.action(stale)
+  await c.until(stale.id,'failed')
+  assert.equal(readFileSync(file,'utf8'),'external')
+  const fresh=await preview()
+  await c.action(fresh)
+  const done=await c.until(fresh.id,'completed')
+  assert.equal(readFileSync(file,'utf8'),'updated')
+  assert.equal(readFileSync(join(filesRoot,done.answer.split('backup: ')[1]),'utf8'),'external')
+})

@@ -88,6 +88,7 @@ export const tools={
   shell: ['Run local command',null],
   list: ['List local text files',null],
   read: ['Read local text file',null],
+  edit: ['Review text replacement',null],
   create: ['Create a new local text file',null],
   calc: ['Calculate expression',calculate],
   brief: ['Extract key sentences',extract],
@@ -95,7 +96,7 @@ export const tools={
   find: ['Search project notes',(text,notes)=>notes.filter(n=>n.text.toLowerCase().includes(text.toLowerCase())).map(n=>n.text).join('\n\n').slice(0,6000)||'No matching notes.'],
   save: ['Save project note',null]
 }
-const fileActions=new Set(['list','read','create'])
+const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
   if(name==='shell')check(local?.shell && source==='web','Start with --terminal and request the command locally.')
@@ -232,10 +233,10 @@ export function mutate(s,a) {
       }
       if(a.approve!==true) return finish(r,'denied','Permission denied.')
       record(r,'Approved · '+name)
-      if (['shell','list','read','create'].includes(name)) {
+      if (['shell','list','read','create','edit'].includes(name)) {
         check(r.source==='web' && !s.stopped)
         stepStatus(r,'queued')
-        r.approved={name,input,direct}
+        r.approved={name,input,direct,digest:r.pending.digest}
         delete r.pending
         r.status='queued'
         return r.id
@@ -321,7 +322,7 @@ export async function complete(config,messages,signal,transport=fetch) {
   return content
 }
 function localAction(goal,inspect=false) {
-  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|list|read|create)\b\s*([\s\S]*)$/i)
+  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|list|read|create|edit)\b\s*([\s\S]*)$/i)
   if(cmd) {
     const name=cmd[1].toLowerCase()
     return {name,input:name==='list'?'.':inspect?cmd[2]:clean(cmd[2])}
@@ -510,7 +511,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         const {name,input,direct}=r.approved
         check(name==='shell'||fileActions.has(name),'Local action disabled.')
         requiresApproval(name,r.source,direct,local)
-        const result=name==='shell'?await local.shell(input,signal):local.files.run(name,input)
+        const result=name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
         signal.throwIfAborted()
         return await store.change(current=>{
           const x=mustRun(current,id)
@@ -519,6 +520,14 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
           delete x.approved
           x.private=true
           record(x,(result.ok?'Succeeded · ':'Failed · ')+name)
+          if(name==='edit'&&result.ok&&!r.approved.digest) {
+            x.pending={id:uid(),name,input,direct,...result.output}
+            pauseActive(x)
+            x.status='approval'
+            stepStatus(x,'approval')
+            record(x,'Review replacement before writing')
+            return
+          }
           if(direct) return finish(x,result.ok?'completed':'failed',result.output)
           x.pending={id:uid(),name:'share',tool:name,input,...result}
           pauseActive(x)
@@ -545,9 +554,10 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         if(action.plan?.length) {
           x.plan=action.plan
           for(const item of action.plan)record(x,'Proposed · '+item)
-        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','list','read','create','save','find'].includes(name)?['Request permission']:[]),'Check result']
+        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
         beginStep(x,tools[name][0])
         record(x,tools[name][0])
+        if(name==='edit')check(action.direct,'Only explicit /edit requests can replace files.')
         const approval=requiresApproval(name,x.source,action.direct,local)
         if(name==='shell') {
           check(input.length<=2000 && !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/u.test(input),'Use one visible command line.')
