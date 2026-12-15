@@ -692,3 +692,20 @@ test('project memory rejects stale, cross-project and in-use mutations',async t=
   await d.action({type:'deleteNote',id,project:'personal',version:1})
   assert.deepEqual((await d.state()).notes,[])
 })
+
+test('reject credential echoes before storing model output or sending user text',async t=>{
+  let calls=0
+  const c=await client(t,{env,transport:async()=>{calls++;return reply('Echo '+env.NOTX_API_KEY)}})
+  const result=await c.until(await c.action({type:'run',goal:'Respond'}),'failed')
+  assert.match(result.answer,/discarded/)
+  assert(!JSON.stringify(await c.state()).includes(env.NOTX_API_KEY))
+  assert.equal((await c.post('/action',{type:'run',goal:env.NOTX_API_KEY})).status,400)
+  assert(!JSON.stringify(await c.state()).includes(env.NOTX_API_KEY))
+  assert.equal(calls,1)
+})
+test('invalid login bursts receive 429 and existing sessions stay usable',async t=>{
+  const c=await client(t)
+  for(let i=0;i<10;i++)assert.equal((await c.post('/login',{key:'invalid'})).status,401)
+  assert.equal((await c.post('/login',{key:'invalid'})).status,429)
+  assert.equal((await c.state()).stopped,false)
+})

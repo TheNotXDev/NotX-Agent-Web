@@ -95,6 +95,13 @@ export const tools={
   find: ['Search project notes',(text,notes)=>notes.filter(n=>n.text.toLowerCase().includes(text.toLowerCase())).map(n=>n.text).join('\n\n').slice(0,6000)||'No matching notes.'],
   save: ['Save project note',null]
 }
+const fileActions=new Set(['list','read','create'])
+function requiresApproval(name,source,direct,local) {
+  check(Object.hasOwn(tools,name),'Unknown tool.',403)
+  if(name==='shell')check(local?.shell && source==='web','Start with --terminal and request the command locally.')
+  if(fileActions.has(name))check(local?.files && source==='web','Start with --files and request this locally.')
+  return name==='shell'||fileActions.has(name)||name==='save'||(name==='find'&&(!direct||source==='telegram'))
+}
 function record(r,label) {
   r.events.push({at:Date.now(),label})
 }
@@ -276,6 +283,7 @@ async function abortable(signal,operation) {
   }
 }
 export async function complete(config,messages,signal,transport=fetch) {
+  if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
   const res=await abortable(signal,async()=>{
@@ -308,7 +316,9 @@ export async function complete(config,messages,signal,transport=fetch) {
   } finally {void reader.cancel().catch(()=>{})}
   signal.throwIfAborted()
   const value=JSON.parse(json+decoder.decode()).choices?.[0]?.message?.content
-  return clean(value,12000)
+  const content=clean(value,12000)
+  check(!config.key||!content.includes(config.key),'Provider returned sensitive credentials. Response discarded.',502)
+  return content
 }
 function localAction(goal,inspect=false) {
   const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|list|read|create)\b\s*([\s\S]*)$/i)
@@ -498,7 +508,8 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
       checkTime(r)
       if(r.approved) {
         const {name,input,direct}=r.approved
-        check(local && r.source==='web','Local action disabled.')
+        check(name==='shell'||fileActions.has(name),'Local action disabled.')
+        requiresApproval(name,r.source,direct,local)
         const result=name==='shell'?await local.shell(input,signal):local.files.run(name,input)
         signal.throwIfAborted()
         return await store.change(current=>{
@@ -537,13 +548,11 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         } else if(!x.plan)x.plan=[tools[name][0],...(['shell','list','read','create','save','find'].includes(name)?['Request permission']:[]),'Check result']
         beginStep(x,tools[name][0])
         record(x,tools[name][0])
+        const approval=requiresApproval(name,x.source,action.direct,local)
         if(name==='shell') {
-          check(local?.shell && x.source==='web','Start with --terminal and request the command locally.')
           check(input.length<=2000 && !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/u.test(input),'Use one visible command line.')
         }
-        if(['list','read','create'].includes(name))
-          check(local?.files && x.source==='web','Start with --files and request this locally.')
-        if(['shell','save','list','read','create'].includes(name)||(name==='find'&&(!action.direct||x.source==='telegram'))) {
+        if(approval) {
           x.pending={id:uid(),name,input,direct:!!action.direct}
           if(name==='find')x.pending.output=tools.find[1](input,current.notes.filter(n=>n.project===x.project))
           pauseActive(x)

@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- A — P16 P15
+- A — P15
 - B — P04 P05 N05 N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
@@ -62,3 +62,7 @@ Requires P03 and N01. Prior turns are filtered by thread, project, source, endpo
 ## P07 — IMPLEMENTED
 
 Requires P06. Reused project notes and per-request model sharing approval. Added versioned edits and deletes bound to project and guarded during active runs. npm test passed 42/42 including persisted retrieval, isolation and conflicts. Chromium passed all five widths including note editing. Deleting notes cannot erase earlier shared copies. Next is P16.
+
+## P16 — IMPLEMENTED
+
+Centralized local tool permission checks, added response headers and a 10-failure login limit per minute. Known credentials are rejected on browser text input and model API key echoes are discarded. This does not detect arbitrary secrets. npm test passed 44/44. Next is P15.

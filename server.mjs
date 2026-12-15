@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath,pathToFileURL} from 'node:url'
-import {randomBytes,createHash} from 'node:crypto'
+import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {mutate,execute,check,configFor,complete,active,finish,executionBudget} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
@@ -61,6 +61,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   }
   const exit=new AbortController(),jobs=new Map()
   const launch=secret(),session=secret()
+  let failures=0,windowStart=performance.now()
   let bot,origin,cookie,closed=false,probe=null
   function wake() {
     if(closed)return
@@ -87,6 +88,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       res.setHeader('X-Content-Type-Options','nosniff')
       res.setHeader('Referrer-Policy','no-referrer')
       res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'")
+      res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+      res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
       check(req.headers.host===origin.slice(7),'Loopback only.',403)
       if(req.headers.origin) check(req.headers.origin===origin,'Origin rejected.',403)
       const file=files.get(req.url)
@@ -99,7 +102,16 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       check(req.headers['x-notx']==='web','NotX client required.',403)
       if(req.method==='POST')check(req.headers.origin===origin,'Origin required.',403)
       if(req.method==='POST'&&req.url==='/login') {
-        check((await body(req)).key===launch,'Open the private URL printed by NotX.',401)
+        const {key}=await body(req)
+        const now=performance.now()
+        if(now-windowStart>=60000){failures=0;windowStart=now}
+        check(failures<10,'Too many invalid login attempts.',429)
+        const valid=typeof key==='string'&&Buffer.byteLength(key)===launch.length&&
+          timingSafeEqual(Buffer.from(key),Buffer.from(launch))
+        if(!valid) {
+          failures++
+          check(false,'Open the private URL printed by NotX.',401)
+        }
         res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/')
         return json(200,{ok:true})
       }
@@ -118,6 +130,11 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
         await bot.configure(data)
         return json(200,{ok:true})
+      }
+      for(const field of ['goal','text','name']) {
+        if(typeof data[field]!=='string')continue
+        for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,launch,session])
+          check(!credential||!data[field].includes(credential),'Remove credentials before saving.')
       }
       if(data.type==='stop')probe?.abort()
       if(['local','disconnect','probe'].includes(data.type)) {
