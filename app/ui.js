@@ -50,11 +50,15 @@ async function refresh(force=false) {
   const data=await api('/state',undefined,!force&&!!last)
   if(token!==revision||!data)return
   version=data.revision
-  const signature=JSON.stringify(data)
+  const signature=version
   if(!force && signature===last)return
   state=data;last=signature
-  if(!state.projects.some(p=>p.id===project))project='personal'
-  if(thread&&!state.runs.some(r=>r.thread===thread)) thread=''
+  if(!state.projects.some(p=>p.id===project)||(thread&&!state.runs.some(r=>r.thread===thread))) {
+    drafts.delete(draftKey())
+    $('goal').value=''
+    thread=''
+    if(!state.projects.some(p=>p.id===project))project='personal'
+  }
   render()
 }
 async function act(data) {
@@ -80,16 +84,49 @@ function list(runs,empty='No runs in this project yet.') {
     '<div><strong>'+escapeHTML(r.goal)+'</strong><small>'+escapeHTML(r.source)+' · '+time(r.at)+'</small></div>'+badge(r),r.id,'item')).join('')||'<p>'+empty+'</p>'
 }
 function badge(r){return '<span class="badge '+r.status+'">'+r.status+'</span>'}
+const toolHelp={
+  calc:'Example: /calc 12 * (3 + 2)',
+  stats:'Example: /stats Text to measure',
+  brief:'Add a paragraph after /brief to extract up to three sentences.',
+  save:'Enter a note after /save. Review it before it is saved.',
+  find:'Enter a search term after /find.',
+  list:'List supported files in the selected folder.',
+  read:'Example: /read checklist.md',
+  create:'Use /create checklist.md, then a new line with the file contents. Use Shift+Enter on desktop.',
+  shell:'Enter a single command for review. It runs with your account permissions.'
+}
+function updateHint(){
+  const key=$('goal').value.split(/\s/)[0].slice(1).toLowerCase()
+  const text=$('goal').value.startsWith('/')&&Object.hasOwn(toolHelp,key)?toolHelp[key]:''
+  $('hint').textContent=text
+  $('hint').hidden=!text
+}
+function approvalCard(r) {
+  const {name,id,input,output,ok,tool}=r.pending
+  const model=escapeHTML(state.model)+' at '+escapeHTML(state.endpoint)
+  if(name==='share')return '<div class="review"><strong>'+escapeHTML(tool)+(ok?' succeeded':' failed')+'</strong><p>Review the result for '+model+'. Remove anything private before sharing. Choose Finish locally to keep the result on this device.</p>'+
+    '<label>Text to send<textarea rows="6" id="share-'+id+'" maxlength="12000" spellcheck="false">'+escapeHTML(output)+'</textarea></label>'+
+    '<div class="row">'+button('approve','Send and continue',id,'primary')+button('deny','Finish locally',id)+'</div></div>'
+  const title={
+    shell:'Execute in '+escapeHTML(state.workspace)+' as your OS user? This can modify files, install software or access private data outside the folder.',
+    save:'Save this note to the project?',
+    list:'List text files in '+escapeHTML(state.filesRoot)+'?',
+    read:'Read the file in '+escapeHTML(state.filesRoot)+'?',
+    create:'Create this file in '+escapeHTML(state.filesRoot)+'? Existing files will not be overwritten.',
+    find:r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send these matching notes to your Telegram chat?':
+      'Share the following notes with '+model+' for this run?'+(r.source==='telegram'?' The response goes to Telegram.':'')
+  }[name]
+  return '<div class="review"><strong>'+title+'</strong><pre dir="ltr">'+escapeHTML(input)+'</pre>'+
+    (name==='find'?'<pre>'+escapeHTML(output)+'</pre>':'')+
+    '<div class="row">'+button('approve','Approve once',id,'primary')+button('deny','Deny',id)+'</div></div>'
+}
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
-  if(r.plan)html+='<details><summary>Plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
+  if(r.plan)html+='<details data-run="plan-'+r.id+'"><summary>Plan · '+r.plan.length+' steps</summary><ol>'+r.plan.map(x=>'<li>'+escapeHTML(x)+'</li>').join('')+'</ol></details>'
   if(r.status==='scheduled')html+='<p>Scheduled for '+time(r.time)+'</p>'
-  if(r.pending) {
-    const title=r.pending.name==='shell'?'Run this command as your OS user in '+escapeHTML(state.workspace)+'? It can change files, install software or access private data. This is not a sandbox.':
-      r.pending.name==='save'?'Add this note to the project?':r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send matching notes to your Telegram chat?':'Share matching notes with the model for this run?'
-    html+='<p class="approval">'+title+'</p><pre dir="ltr">'+escapeHTML(r.pending.input)+'</pre><div class="row">'+button('approve','Approve once',r.pending.id,'primary')+button('deny','Deny',r.pending.id)+'</div>'
-  }
-  if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div>'
+  if(r.pending)html+=approvalCard(r)
+  if(r.status==='running'||r.status==='queued')html+='<p role="status" class="working">'+escapeHTML(r.events.at(-1).label)+'</p>'
+  if(r.answer)html+='<div class="copy">'+escapeHTML(r.answer)+'</div><div class="row">'+button('copy','Copy result',r.id,'flat')+button('download','Save as text',r.id,'flat')+'</div>'
   html+='<details data-run="'+r.id+'"><summary>Run history · '+r.events.length+' events</summary>'+r.events.map(e=>'<small>'+time(e.at)+' · '+escapeHTML(e.label)+'</small>').join('')+'</details>'
   if(['scheduled','running','queued','approval'].includes(r.status))html+='<br>'+button('cancel','Cancel run',r.id,'danger')
   else if(r.source==='web')html+=button('retry','Use this objective again',r.id,'flat')
@@ -117,8 +154,9 @@ function render() {
   $('hero').hidden=page!=='Overview'
   $('composer').hidden=!(page==='Overview'||(page==='Conversations'&&chain[0]?.source==='web'))
   $('send').disabled=busy||state.stopped
+  updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.filesRoot?['list','read','create']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
@@ -136,6 +174,10 @@ function render() {
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
   if(page==='Integrations')view=head('Integrations','Optional services for this installation.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div><p>Use a dedicated bot in a private chat. Set TELEGRAM_BOT_TOKEN and your numeric TELEGRAM_OWNER_ID in .env, then restart NotX. Keep the token private.</p><p>Send /help for commands. Review approvals here. Telegram needs internet and a running NotX process. Terminal access stays local.</p>')
   if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. Output stays in local run history.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
+  if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
+  const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
+  const focused=document.activeElement
+  const restore=focused?.matches('.review textarea, #connect input')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
   const open=[...document.querySelectorAll('details[open]')].map(d=>d.dataset.run)
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
@@ -154,6 +196,12 @@ function render() {
     }
   }
   $('after').innerHTML=after
+  for(const [id,value] of reviews)if($(id))$(id).value=value
+  if(restore) {
+    const el=restore.id?$(restore.id):$('connect')?.elements.namedItem(restore.name)
+    el?.focus({preventScroll:true})
+    if(el&&restore.start!==null)el.setSelectionRange(restore.start,restore.end)
+  }
   for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
 }
 function edit(type) {
@@ -171,6 +219,12 @@ function edit(type) {
     } catch(err){alert(err.message)}
   }
   $('modal').showModal()
+}
+function download(filename,content,type) {
+  const url=URL.createObjectURL(new Blob([content],{type}))
+  const link=document.createElement('a')
+  link.href=url;link.download=filename;link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-action]')
@@ -191,46 +245,49 @@ document.addEventListener('click',async e=>{
         const r=state.runs.find(x=>x.pending?.id===id)
         if(!r)throw Error('This request is no longer pending.')
         if(action==='approve'&&r.pending.name==='shell'&&!confirm('Execute as your OS user?\n\n'+r.pending.input))return
-        await act({type:'decision',id:r.id,request:id,approve:action==='approve'})
+        const text=r.pending.name==='share'?$('share-'+id).value:undefined
+        await act({type:'decision',id:r.id,request:id,approve:action==='approve',text})
         break
       }
       case 'tool':
         $('goal').value='/'+id+' '+$('goal').value.replace(/^\/\w*\s*/,'')
         $('picker').hidden=true
+        updateHint()
         $('goal').focus()
         break
-      case 'retry':$('goal').value=run.goal;$('goal').focus();break
+      case 'retry':$('goal').value=run.goal;updateHint();$('goal').focus();break
+      case 'copy':await navigator.clipboard.writeText(run.answer);toast('Result copied.');break
+      case 'download':download('notx-'+run.id+'.txt',run.answer,'text/plain');break
       case 'disconnect':await act({type:'disconnect'});toast('Local model disconnected.');break
       case 'probe':b.disabled=true;await act({type:'probe'});toast('Model replied.');break
-      case 'export':{
-        const url=URL.createObjectURL(new Blob([JSON.stringify({projects:state.projects,notes:state.notes,runs:state.runs},null,2)],{type:'application/json'}))
-        const link=document.createElement('a')
-        link.href=url;link.download='notx-export.json';link.click()
-        setTimeout(()=>URL.revokeObjectURL(url),2000)
-      }
+      case 'export':download('notx-export.json',JSON.stringify({projects:state.projects,notes:state.notes,runs:state.runs},null,2),'application/json');break
     }
   } catch(err){toast(err.message)} finally {b.disabled=false}
 })
 $('composer').onsubmit=async e=>{
   e.preventDefault()
   if(busy||state.stopped)return
+  if(!$('schedule').hidden&&!$('when').value)return toast('Choose a time or close the clock.')
   const time=$('when').value?new Date($('when').value).getTime():0
   if(time && time<=Date.now())return toast('Choose a future time.')
+  const sentKey=draftKey(),sentGoal=$('goal').value
   busy=true
   $('send').disabled=true
   try {
     const result=await api('/action',{type:'run',project,thread,goal:$('goal').value,time})
-    $('goal').value=''
+    if(draftKey()===sentKey&&$('goal').value===sentGoal)$('goal').value=''
+    if(drafts.get(sentKey)===sentGoal)drafts.delete(sentKey)
     await refresh(true)
+    if(draftKey()!==sentKey || $('goal').value)return toast('Objective added to Runs.')
     const r=state.runs.find(x=>x.id===result.id)
     if(r)go('Conversations',r.thread,r.project)
     window.scrollTo(0,document.body.scrollHeight)
   } catch(err){toast(err.message)}finally{busy=false;$('send').disabled=!!state?.stopped}
 }
 $('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('composer').requestSubmit()}}
-$('goal').oninput=()=>{$('picker').hidden=$('goal').value!=='/'}
+$('goal').oninput=()=>{updateHint();$('picker').hidden=$('goal').value!=='/'}
 $('new').innerHTML=icon('plus')+'New objective'
-$('new').onclick=()=>{go('Overview');$('goal').value='';$('goal').focus()}
+$('new').onclick=()=>{go('Overview');$('goal').value='';updateHint();$('goal').focus()}
 $('project').onchange=e=>go('Overview','',e.target.value)
 $('tools').onclick=()=>$('picker').hidden=!$('picker').hidden
 $('dismiss').onclick=()=>$('modal').close()
@@ -253,6 +310,7 @@ $('file').onchange=async e=>{
   const value=$('goal').value+'\n'+text
   if(text.includes('\0')||value.length>6000)return toast('Use plain text up to 6,000 characters total.')
   $('goal').value=value
+  updateHint()
   toast('Text inserted. Review before sending.')
 }
 async function boot(){

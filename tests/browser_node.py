@@ -1,0 +1,91 @@
+"""Browser acceptance for the actual localhost launcher, including session setup."""
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(browser, url, width):
+    context = browser.new_context(
+        viewport={"width": width, "height": 850},
+        has_touch=width < 800,
+        reduced_motion="reduce",
+    )
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.set_default_timeout(8000)
+
+    def fits():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+    def visit(name):
+        if width <= 900:
+            page.locator("#menu").click()
+        page.locator(f'nav button[data-id="{name}"]').click()
+        expect(page.locator("#title")).to_have_text(name)
+        fits()
+
+    def send(text):
+        page.locator("#goal").fill(text)
+        page.locator("#send").click()
+
+    page.goto(url)
+    expect(page.locator("#goal")).to_be_visible()
+    assert "#" not in page.url
+    fits()
+    for name in ("Projects", "Knowledge", "Providers", "Integrations",
+                 "Settings", "Runs", "Conversations", "Overview"):
+        visit(name)
+    send("/calc 12 * (3 + 2)")
+    expect(page.get_by_text("60", exact=True)).to_be_visible()
+    send("/save Note <img src=x> " + str(width))
+    page.get_by_role("button", name="Approve once").click()
+    expect(page.get_by_text("Note saved to this project.")).to_be_visible()
+    visit("Knowledge")
+    assert page.locator("#view img").count() == 0
+    page.reload()
+    expect(page.locator("#goal")).to_be_visible()
+    send("/shell echo NOTX_TEST")
+    page.get_by_role("button", name="Approve once").click()
+    expect(page.locator(".copy").last).to_contain_text("Exit 0")
+    expect(page.locator(".copy").last).to_contain_text("NOTX_TEST")
+    fits()
+    visit("Overview")
+    send(f"/create sample-{width}.txt\nLocal workspace")
+    page.get_by_role("button", name="Approve once").click()
+    expect(page.locator(".copy").last).to_contain_text("Created and verified")
+    visit("Overview")
+    page.locator("#stop").click()
+    expect(page.locator("#send")).to_be_disabled()
+    page.locator("#stop").click()
+    expect(page.locator("#send")).to_be_enabled()
+    assert not errors, errors
+    print(f"PASS: {width}px")
+    context.close()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
+        root = Path(directory)
+        process = subprocess.Popen(
+            ["node", "server.mjs", "--port", "0", "--terminal", directory, "--files", directory],
+            stdout=subprocess.PIPE, text=True,
+            env={**os.environ, "NOTX_HOME_DIR": str(root / "data")},
+        )
+        try:
+            link = next(line.strip() for line in process.stdout if line.startswith("http"))
+            if os.environ.get("GITHUB_ACTIONS"):
+                print("::add-mask::" + link.split("#")[1], flush=True)
+            chrome = os.environ.get("CHROME_BIN") or shutil.which("google-chrome")
+            browser = playwright.chromium.launch(executable_path=chrome)
+            for width in (320, 390, 768, 1024, 1440):
+                exercise(browser, link, width)
+            browser.close()
+        finally:
+            process.terminate()
+            process.wait(timeout=10)

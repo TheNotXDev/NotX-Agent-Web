@@ -12,7 +12,7 @@ export function openStore(folder) {
     const pid=Number(fs.readFileSync(lock,'utf8'))
     let dead=false
     try {process.kill(pid,0)} catch(err){dead=err.code==='ESRCH'}
-    if(!dead) throw Error('Workspace already open. Stop the other instance first.')
+    if(!dead) throw Object.assign(Error('Workspace already open. Stop the other instance first.'),{code:'ELOCKED'})
     fs.renameSync(lock,lock+'.'+uid()+'.old')
     fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})
   }
@@ -25,9 +25,14 @@ export function openStore(folder) {
     if(closed) throw Error('Workspace closed')
     const next=structuredClone(state)
     const result=fn(next)
-    const tmp=file+'.tmp'
-    fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flush:true})
-    fs.renameSync(tmp,file)
+    const tmp=file+'.'+uid()+'.tmp'
+    try {
+      fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:'wx',flush:true})
+      fs.renameSync(tmp,file)
+    } catch(error) {
+      fs.rmSync(tmp,{force:true})
+      throw error
+    }
     state=next
     version=uid()
     return result
@@ -38,6 +43,8 @@ export function openStore(folder) {
       for(const r of s.runs) if(active(r)&&r.status!=='scheduled')
         finish(r,'interrupted','NotX restarted. Review and retry manually.')
     })
-    return {change,version:()=>version,read:()=>structuredClone(state),close}
+    // Scheduler needs only status, not 150 conversations or their text.
+    const queue=()=>({stopped:state.stopped,runs:state.runs.filter(active).map(({id,time,status})=>({id,time,status}))})
+    return {change,queue,version:()=>version,read:()=>structuredClone(state),close}
   } catch(e){close();throw e}
 }

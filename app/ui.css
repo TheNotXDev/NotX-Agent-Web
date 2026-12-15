@@ -110,3 +110,14 @@ h1{font-size:clamp(25px,7.35vw,40px)}#hero p{font-size:13px}.eyebrow{font-size:1
 @media(max-width:355px){#model{display:none}#hero h1{font-size:7.1vw}#hero p{font-size:12px}#hero img{width:30%}}
 @media(max-width:430px){header b{font-size:14px}#stop{white-space:nowrap}}
 #connect label{display:block;margin-bottom:16px;font-size:14px}#connect input{margin-top:6px;font-size:16px}
+.review{margin:18px 0;padding:16px;background:#201d1b;border:1px solid #504035;border-radius:14px}
+.review strong{color:#ffcd9d}
+.review label{font-size:14px}
+.review textarea{margin:8px 0 12px;font:15px/1.45 ui-monospace,monospace}
+#hint{margin:0 4px 12px;color:#cac9d3;font-size:14px}
+.working{display:flex;align-items:center;gap:9px}
+.working:before{content:'';display:block;border-radius:50%;width:8px;height:8px;background:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+.working:before{animation:pulse 1.3s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.38}to{opacity:1}}
+}

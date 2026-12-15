@@ -7,6 +7,7 @@ import {randomBytes} from 'node:crypto'
 import {mutate,execute,check,configFor,complete,active} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {startBot} from './telegram.mjs'
+import {fileTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
@@ -32,24 +33,29 @@ async function body(req) {
   return data
 }
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
-  port=Number(env.PORT||8787),workspace=null,transport=fetch}={}) {
+  port=Number(env.PORT||8787),workspace=null,filesRoot=null,transport=fetch}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
   if(workspace) {
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
+  const local={
+    files:filesRoot?fileTools(filesRoot):null,
+    shell:workspace?(cmd,sig)=>terminal(cmd,workspace,sig):null
+  }
+  const capabilities={shell:!!workspace,files:!!local.files}
   const fixed=configFor(env)
   const store=openStore(folder)
   const fromLocal=m=>configFor({NOTX_API_BASE:'http://127.0.0.1:'+m.port+'/v1',NOTX_MODEL:m.name})
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
-  if(config)config.shell=!!workspace
+  if(config)Object.assign(config,capabilities)
   const exit=new AbortController(),jobs=new Map()
   const launch=secret(),session=secret()
   let bot,origin,cookie,closed=false,probe=null
   function wake() {
     if(closed)return
-    const state=store.read()
+    const state=store.queue()
     for(const [id,control] of jobs) {
       if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
     }
@@ -60,8 +66,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       const controller=new AbortController()
       jobs.set(r.id,controller)
       const signal=AbortSignal.any([exit.signal,controller.signal,AbortSignal.timeout(120000)])
-      const shell=workspace?(cmd,sig)=>terminal(cmd,workspace,sig):null
-      execute(store,r.id,config,signal,transport,shell).catch(()=>{
+      execute(store,r.id,config,signal,transport,local).catch(()=>{
         if(!closed)console.error('Workspace update failed. Check free space and permissions.')
       }).finally(()=>{jobs.delete(r.id)})
     }
@@ -95,9 +100,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         res.setHeader('X-Workspace-Version',tag)
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped}=store.read()
-        return json(200,{runs:runs.map(({claim,context,command,provider,...r})=>r),projects,notes,stopped,
+        return json(200,{runs:runs.map(({claim,context,approved,command,provider,...r})=>r),projects,notes,stopped,
           fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,workspace,platform:process.platform,version:process.version})
+          telegram:bot.state,workspace,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
@@ -126,7 +131,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           if(settings) {
             changeAllowed()
             store.change(s=>{s.local=settings})
-            config={...candidate,shell:!!workspace}
+            config={...candidate,...capabilities}
           }
           return json(200,{ok:true})
         } finally {probe=null}
@@ -165,7 +170,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const args=process.argv.slice(2)
     if(args.includes('--help')) {
-      console.log('node server.mjs [--check] [--terminal <working-directory>] [--port <number>]')
+      console.log('node server.mjs [--check] [--terminal <working-directory>] [--files <text-folder>] [--port <number>]')
     } else {
       const dot=path.join(root,'.env')
       if(fs.existsSync(dot)) process.loadEnvFile(dot)
@@ -173,18 +178,28 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       while(args.length) {
         const arg=args.shift()
         if(arg==='--terminal') opts.workspace=fs.realpathSync(args.shift())
+        else if(arg==='--files') opts.filesRoot=fs.realpathSync(args.shift())
         else if(arg==='--port') opts.port=Number(args.shift())
         else if(arg==='--check') opts.check=true
         else throw Error('Unknown option. Use --help.')
       }
       if(opts.check) {
+        if(opts.filesRoot)fileTools(opts.filesRoot)
+        if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
         for(const [name] of files.values())fs.accessSync(path.join(root,name))
         console.log('Node',process.version,process.platform,'· app assets OK · model',configFor(process.env)?'configured':'off','· connectivity not tested')
       } else {
         const app=await start(opts)
-        console.log('\nNotX Web · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Ctrl+C to stop')
+        console.log('\nNotX Web · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
         for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
       }
     }
-  } catch(e){console.error('NotX could not start.',e.code||'Check settings.',e.status?e.message:'Use --help or see README.md.');process.exitCode=1}
+  } catch(e){
+    const reason=e.code==='EADDRINUSE'?'Port in use. Try --port 0.':
+      e.code==='ELOCKED'||e.status?e.message:
+      e.code==='ENOENT'?'Folder not found. Check --files and --terminal paths.':
+      'Check .env, the workspace file and permissions. Use --help for options.'
+    console.error('NotX could not start.',reason)
+    process.exitCode=1
+  }
 }

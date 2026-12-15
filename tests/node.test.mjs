@@ -245,3 +245,78 @@ test('approval from a model cannot execute a terminal command through Telegram',
   await c.until(run.id,'failed')
   assert(!existsSync(join(folder,'out.txt')))
 })
+
+test('file actions require a trusted root and approval, never overwrite or follow links',async t=>{
+  const filesRoot=temp(t),c=await client(t,{filesRoot})
+  const doFile=async(goal,expect='completed')=>{
+    const id=await c.action({type:'run',goal})
+    const r=await c.until(id,'approval')
+    await c.action({type:'decision',id,request:r.pending.id,approve:expect!=='denied'})
+    return (await c.until(id,expect)).answer
+  }
+  await doFile('/create private.txt\nNot approved','denied')
+  assert(!existsSync(join(filesRoot,'private.txt')))
+  await doFile('/create hello.md\nनमस्ते NotX')
+  assert.equal(await doFile('/read hello.md'),'नमस्ते NotX')
+  assert.equal(await doFile('/list'),'hello.md')
+  assert.match(await doFile('/create hello.md\nOops','failed'),/already exists/)
+  assert.equal(readFileSync(join(filesRoot,'hello.md'),'utf8'),'नमस्ते NotX')
+  for(const name of ['../private.txt','hidden/file.md','.env.txt','NUL.txt','workspace.json'])
+    await doFile('/read '+name,'failed')
+  if(process.platform!=='win32'){
+    const fs=await import('node:fs')
+    fs.symlinkSync(join(filesRoot,'hello.md'),join(filesRoot,'redirect.txt'))
+    await doFile('/read redirect.txt','failed')
+  }
+  const off=await client(t)
+  await off.until(await off.action({type:'run',goal:'/list'}),'failed')
+})
+test('model gets only reviewed text after a file action, private output excluded from next turn',async t=>{
+  const filesRoot=temp(t),requests=[]
+  const c=await client(t,{filesRoot,env,transport:async(_,options)=>{
+    requests.push(options.body)
+    return reply(requests.length===1?'{"name":"read","input":"plan.txt"}':'Finished')
+  }})
+  const {writeFileSync}=await import('node:fs')
+  writeFileSync(join(filesRoot,'plan.txt'),'visible item\nprivate item')
+  const id=await c.action({type:'run',goal:'Check my plan.'})
+  const r=await c.until(id,'approval')
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  const result=await c.until(id,'approval')
+  assert.equal(result.pending.name,'share')
+  assert.match(result.pending.output,/private item/)
+  assert.equal(requests.length,1)
+  await c.action({type:'decision',id,request:result.pending.id,approve:true,text:'visible item'})
+  await c.until(id,'completed')
+  assert.match(requests[1],/visible item/)
+  await c.until(await c.action({type:'run',thread:r.thread,goal:'New question'}),'completed')
+  assert(!requests.join('').includes('private item'))
+  assert(!requests[2].includes('Check my plan.'))
+})
+test('model shell output stays local if sharing is declined',async t=>{
+  let calls=0
+  const c=await client(t,{workspace:temp(t),env,transport:async()=>{
+    calls++;return reply('{"name":"shell","input":"echo local-only"}')
+  }})
+  const id=await c.action({type:'run',goal:'Check local setup'})
+  const r=await c.until(id,'approval')
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  const result=await c.until(id,'approval')
+  assert.equal(result.pending.name,'share')
+  await c.action({type:'decision',id,request:result.pending.id,approve:false})
+  assert.match((await c.until(id,'completed')).answer,/local-only/)
+  assert.equal(calls,1)
+})
+test('note matches are frozen at the time of the request',async t=>{
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    assert(!opts.body.includes('later note'))
+    return reply(JSON.parse(opts.body).messages.length>2?'Done':'{"name":"find","input":"note"}')
+  }})
+  await c.action({type:'note',project:'personal',text:'first note'})
+  const id=await c.action({type:'run',goal:'Find notes'})
+  const r=await c.until(id,'approval')
+  assert.equal(r.pending.output,'first note')
+  await c.action({type:'note',project:'personal',text:'later note'})
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  await c.until(id,'completed')
+})
