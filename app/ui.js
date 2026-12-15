@@ -23,6 +23,7 @@ const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
 const pages=Object.keys(paths).slice(0,8)
 let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
 const drafts=new Map()
+let filter=''
 const draftKey=()=>project+'/'+thread
 function toast(msg) {
   $('toast').textContent=msg
@@ -36,6 +37,8 @@ async function api(route,data,conditional=false) {
   if(res.status===204)return null
   const value=await res.json()
   if(res.status===401) {
+    $('botModal').close()
+    $('modal').close()
     $('shell').hidden=true
     $('lock').hidden=false
     $('lockText').textContent='Open the private link printed in the terminal after starting NotX.'
@@ -68,7 +71,7 @@ async function act(data) {
 }
 function go(next,target='',pid=project) {
   drafts.set(draftKey(),$('goal').value)
-  project=pid;thread=target;page=next
+  project=pid;thread=target;page=next;filter=''
   $('goal').value=drafts.get(draftKey())||''
   $('schedule').hidden=$('picker').hidden=true
   $('when').value=''
@@ -139,7 +142,15 @@ function render() {
   if(!state)return
   const runs=state.runs.filter(r=>r.project===project)
   const chain=runs.filter(r=>r.thread===thread).reverse()
-  const threads=runs.filter((r,i)=>runs.findIndex(x=>x.thread===r.thread)===i)
+  const matchingThreads=()=>{
+    const seen=new Set()
+    const query=filter.trim().toLowerCase()
+    return runs.filter(r=>{
+      if(seen.has(r.thread)||!((r.goal+' '+(r.answer||'')).toLowerCase().includes(query)))return false
+      seen.add(r.thread)
+      return true
+    })
+  }
   const pending=state.runs.filter(r=>r.status==='approval')
   $('lock').hidden=true
   $('shell').hidden=false
@@ -147,7 +158,7 @@ function render() {
   $('project').innerHTML=state.projects.map(p=>'<option value="'+p.id+'">'+escapeHTML(p.name)+'</option>').join('')
   $('project').value=project
   $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
-  $('machine').innerHTML=icon('device')+'<div>Local workspace<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
+  $('machine').innerHTML=icon('device')+'<div>Profile · '+escapeHTML(state.profile)+'<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
   $('stop').innerHTML=icon('stop')+(state.stopped?'Resume':'Stop all')
   $('status').textContent=state.stopped?'Stopped':'Local server'
   $('status').classList.toggle('off',state.stopped)
@@ -164,7 +175,8 @@ function render() {
   }
   if(page==='Conversations'){
     if(thread)view='<div class="row">'+button('go','All conversations','Conversations')+'<div class="spacer"></div>'+button('remove','Delete conversation',thread,'danger')+'</div>'+chain.map(runCard).join('')
-    else view=head('Conversations','Open a thread to read its history or continue working.')+list(threads)
+    else view=head('Conversations','Open a thread to read its history or continue working.')+
+      '<input id="search" type="search" aria-label="Search conversations" placeholder="Search goals and results…" value="'+escapeHTML(filter)+'"><div id="matches">'+list(matchingThreads(),filter?'No matching conversations.':'No conversations yet.')+'</div>'
   }
   if(page==='Runs')view=head('Runs','Execution history for the selected project.')+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
@@ -172,16 +184,27 @@ function render() {
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to four recent turns go to the configured server.</p>')
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
-  if(page==='Integrations')view=head('Integrations','Optional services for this installation.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div><p>Use a dedicated bot in a private chat. Set TELEGRAM_BOT_TOKEN and your numeric TELEGRAM_OWNER_ID in .env, then restart NotX. Keep the token private.</p><p>Send /help for commands. Review approvals here. Telegram needs internet and a running NotX process. Terminal access stays local.</p>')
-  if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. Output stays in local run history.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
+  if(page==='Integrations'){
+    const setup=state.telegramMode==='off'?
+      '<p>Use a dedicated bot with no webhook. Check your own numeric Telegram ID before connecting. A session ends when NotX shuts down.</p>'+button('bot','Connect Telegram','','primary'):
+      state.telegramMode==='session'?'<p>Connected for this session. Disconnecting cancels outstanding Telegram runs.</p>'+button('unbot','Disconnect Telegram','','danger'):
+      '<p>Managed by TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env. Restart after changing them.</p>'
+    view=head('Integrations','Optional services for this device.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div>'+setup+
+      '<h3>Using the bot</h3><p>Send /help in your private chat. Telegram objectives appear in Personal. Review approvals under Runs. Terminal and local files stay on this device.</p><p>Telegram requires internet and a running NotX process. For automatic connection at startup, configure .env.</p>')
+  }
+  if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
   if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
   const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
   const focused=document.activeElement
-  const restore=focused?.matches('.review textarea, #connect input')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
+  const restore=focused?.matches('.review textarea, #connect input, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
   const open=[...document.querySelectorAll('details[open]')].map(d=>d.dataset.run)
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
   $('view').innerHTML=view
+  if($('search'))$('search').oninput=e=>{
+    filter=e.target.value
+    $('matches').innerHTML=list(matchingThreads(),'No matching conversations.')
+  }
   if($('connect')) {
     const f=$('connect')
     if(form)for(const [k,v] of form)f.elements.namedItem(k).value=v
@@ -203,6 +226,7 @@ function render() {
     if(el&&restore.start!==null)el.setSelectionRange(restore.start,restore.end)
   }
   for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
+
 }
 function edit(type) {
   $('caption').textContent=type==='note'?'Add note':'Create project'
@@ -233,9 +257,16 @@ document.addEventListener('click',async e=>{
   const run=state.runs.find(r=>r.id===id)
   try {
     switch(action) {
+      case 'bot':$('botError').textContent='';$('botModal').showModal();break
+      case 'unbot':if(confirm('Disconnect and cancel any active Telegram runs?'))await act({type:'disconnectTelegram'});break
       case 'go':return go(id)
       case 'open':return go('Overview','',id)
-      case 'detail':go('Conversations',run.thread,run.project);window.scrollTo(0,document.body.scrollHeight);return
+      case 'detail':{
+        go('Conversations',run.thread,run.project)
+        const selected=document.querySelector('[data-run="'+run.id+'"]').closest('.panel')
+        selected.scrollIntoView({block:'start'})
+        return
+      }
       case 'create':case 'note':return edit(action)
       case 'deleteProject':if(confirm('Delete this project, conversations and notes?'))await act({type:action,project:id});break
       case 'deleteNote':if(confirm('Delete this note?'))await act({type:action,id});break
@@ -264,6 +295,23 @@ document.addEventListener('click',async e=>{
     }
   } catch(err){toast(err.message)} finally {b.disabled=false}
 })
+$('botCancel').onclick=()=>$('botModal').close()
+$('botModal').onclose=()=>$('botForm').reset()
+$('botModal').oncancel=e=>{if($('botConnect').disabled)e.preventDefault()}
+$('botForm').onsubmit=async e=>{
+  e.preventDefault()
+  if($('botConnect').disabled)return
+  $('botConnect').disabled=$('botCancel').disabled=true
+  $('botError').textContent='Checking with Telegram…'
+  try {
+    const request=act({type:'connectTelegram',owner:$('botOwner').value.trim(),token:$('botToken').value.trim()})
+    $('botToken').value=''
+    await request
+    $('botModal').close()
+    toast('Bot verified. Check the connection status.')
+  } catch(error){$('botError').textContent=error.message}
+  finally{$('botConnect').disabled=$('botCancel').disabled=false}
+}
 $('composer').onsubmit=async e=>{
   e.preventDefault()
   if(busy||state.stopped)return
@@ -281,7 +329,7 @@ $('composer').onsubmit=async e=>{
     if(draftKey()!==sentKey || $('goal').value)return toast('Objective added to Runs.')
     const r=state.runs.find(x=>x.id===result.id)
     if(r)go('Conversations',r.thread,r.project)
-    window.scrollTo(0,document.body.scrollHeight)
+    document.querySelector('[data-run="'+result.id+'"]')?.closest('.panel').scrollIntoView({block:'start'})
   } catch(err){toast(err.message)}finally{busy=false;$('send').disabled=!!state?.stopped}
 }
 $('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('composer').requestSubmit()}}

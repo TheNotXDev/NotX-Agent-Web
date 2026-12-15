@@ -6,7 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {randomBytes} from 'node:crypto'
 import {mutate,execute,check,configFor,complete,active} from './engine.mjs'
 import {openStore} from './store.mjs'
-import {startBot} from './telegram.mjs'
+import {telegramManager} from './telegram.mjs'
 import {fileTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
 
@@ -33,7 +33,7 @@ async function body(req) {
   return data
 }
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
-  port=Number(env.PORT||8787),workspace=null,filesRoot=null,transport=fetch}={}) {
+  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,transport=fetch}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
   if(workspace) {
     workspace=fs.realpathSync(workspace)
@@ -102,10 +102,14 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped}=store.read()
         return json(200,{runs:runs.map(({claim,context,approved,command,provider,...r})=>r),projects,notes,stopped,
           fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,workspace,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
+      if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
+        await bot.configure(data)
+        return json(200,{ok:true})
+      }
       if(data.type==='stop')probe?.abort()
       if(['local','disconnect','probe'].includes(data.type)) {
         check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)
@@ -151,7 +155,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     })
     origin='http://127.0.0.1:'+server.address().port
     cookie='notx_'+server.address().port+'='+session
-    bot=startBot(store,env,wake,exit.signal,transport)
+    bot=telegramManager(store,env,wake,exit.signal,transport)
   } catch(e){store.close();throw e}
   const tick=setInterval(wake,750)
   function close() {
@@ -166,34 +170,60 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   return {origin,url:origin+'/#'+launch,close}
 }
 
-if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+export async function runCli() {
   try {
     const args=process.argv.slice(2)
+    if(args[0]==='start')args.shift()
     if(args.includes('--help')) {
-      console.log('node server.mjs [--check] [--terminal <working-directory>] [--files <text-folder>] [--port <number>]')
+      console.log('notx-web [start] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--port <number>]')
+      return
+    }
+    const opts={}
+    while(args.length) {
+      const arg=args.shift()
+      if(arg==='--terminal') opts.workspace=fs.realpathSync(args.shift())
+      else if(arg==='--files') opts.filesRoot=fs.realpathSync(args.shift())
+      else if(arg==='--port') opts.port=Number(args.shift())
+      else if(arg==='--profile') {
+        const name=args.shift()
+        check(name && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(name) &&
+          !/^(con|prn|aux|nul|com\d|lpt\d|default)$/.test(name),
+          'Use a unique profile name of up to 32 lowercase letters, numbers, underscores or dashes.')
+        opts.profile=name
+      }
+      else if(arg==='--check') opts.check=true
+      else check(false,'Unknown option. Use --help.')
+    }
+    if(opts.profile) {
+      opts.folder=path.join(os.homedir(),'.notx-web','profiles',opts.profile)
+      // Never carry a default profile's credentials into a named profile.
+      const file=path.join(opts.folder,'.env')
+      opts.env=fs.existsSync(file)?(await import('node:util')).parseEnv(fs.readFileSync(file,'utf8')):{}
+      opts.port??=Number(opts.env.PORT||0)
     } else {
       const dot=path.join(root,'.env')
-      if(fs.existsSync(dot)) process.loadEnvFile(dot)
-      const opts={}
-      while(args.length) {
-        const arg=args.shift()
-        if(arg==='--terminal') opts.workspace=fs.realpathSync(args.shift())
-        else if(arg==='--files') opts.filesRoot=fs.realpathSync(args.shift())
-        else if(arg==='--port') opts.port=Number(args.shift())
-        else if(arg==='--check') opts.check=true
-        else throw Error('Unknown option. Use --help.')
-      }
-      if(opts.check) {
-        if(opts.filesRoot)fileTools(opts.filesRoot)
-        if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
-        for(const [name] of files.values())fs.accessSync(path.join(root,name))
-        console.log('Node',process.version,process.platform,'· app assets OK · model',configFor(process.env)?'configured':'off','· connectivity not tested')
-      } else {
-        const app=await start(opts)
-        console.log('\nNotX Web · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
-        for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
-      }
+      if(fs.existsSync(dot))process.loadEnvFile(dot)
+      opts.env=process.env
     }
+    if(opts.check) {
+      if(opts.filesRoot)fileTools(opts.filesRoot)
+      if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
+      for(const [name] of files.values())fs.accessSync(path.join(root,name))
+      const folder=opts.folder||opts.env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web')
+      const file=path.join(folder,'workspace.json')
+      const saved=fs.existsSync(file)&&JSON.parse(fs.readFileSync(file,'utf8')).local
+      console.log('Node',process.version,process.platform,'· app assets OK · model',
+        (configFor(opts.env)||saved)?'configured':'off','· connectivity not tested')
+      return
+    }
+    let app
+    try {app=await start(opts)}
+    catch(e) {
+      if(e.code!=='EADDRINUSE'||opts.port!==undefined||opts.env.PORT)throw e
+      app=await start({...opts,port:0})
+    }
+    console.log('\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
   } catch(e){
     const reason=e.code==='EADDRINUSE'?'Port in use. Try --port 0.':
       e.code==='ELOCKED'||e.status?e.message:
@@ -203,3 +233,5 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     process.exitCode=1
   }
 }
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await runCli()

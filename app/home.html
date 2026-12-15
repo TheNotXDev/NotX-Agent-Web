@@ -41,6 +41,16 @@
 </div>
 </main>
 </div>
+<dialog id="botModal" aria-labelledby="botTitle">
+<form id="botForm" autocomplete="off">
+<h2 id="botTitle">Connect Telegram</h2>
+<p>Only your private Telegram chat can submit objectives. Replies and any notes you approve will go to that account.</p>
+<label>Owner’s numeric Telegram user ID<input id="botOwner" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required></label>
+<label>Bot token<input id="botToken" type="password" autocomplete="off" maxlength="170" required></label>
+<p>The token goes to this local server and Telegram. NotX keeps it in memory until disconnect or shutdown.</p>
+<p id="botError" role="alert"></p>
+<div class="row"><button type="button" id="botCancel">Cancel</button><button id="botConnect" class="primary">Verify and connect</button></div>
+</form></dialog>
 <dialog id="modal"><form id="editor"><h2 id="caption"></h2><textarea id="entry" required rows="6"></textarea><div class="row"><button type="button" id="dismiss">Cancel</button><button class="primary">Save</button></div></form></dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

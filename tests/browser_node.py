@@ -41,11 +41,21 @@ def exercise(browser, url, width):
     for name in ("Projects", "Knowledge", "Providers", "Integrations",
                  "Settings", "Runs", "Conversations", "Overview"):
         visit(name)
+    visit("Integrations")
+    page.get_by_role("button", name="Connect Telegram").click()
+    expect(page.locator("#botModal")).to_be_visible()
+    page.locator("#botCancel").click()
+    visit("Overview")
     send("/calc 12 * (3 + 2)")
     expect(page.get_by_text("60", exact=True)).to_be_visible()
     send("/save Note <img src=x> " + str(width))
     page.get_by_role("button", name="Approve once").click()
     expect(page.get_by_text("Note saved to this project.")).to_be_visible()
+    visit("Conversations")
+    page.locator("#search").fill("Note <img")
+    expect(page.locator("#matches button").first).to_be_visible()
+    page.locator("#search").fill("unmatched-dummy-search")
+    expect(page.locator("#matches")).to_contain_text("No matching")
     visit("Knowledge")
     assert page.locator("#view img").count() == 0
     page.reload()

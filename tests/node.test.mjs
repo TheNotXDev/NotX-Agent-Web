@@ -320,3 +320,69 @@ test('note matches are frozen at the time of the request',async t=>{
   await c.action({type:'decision',id,request:r.pending.id,approve:true})
   await c.until(id,'completed')
 })
+test('session bot verifies identity, forgets credentials, and cancels on disconnect',async t=>{
+  const token='18:fake-token-for-tests',owner='42'
+  const c=await client(t,{transport:async(url,options)=>{
+    if(url.endsWith('/getMe'))return Response.json({ok:true,result:{id:18,is_bot:true}})
+    if(url.endsWith('/getUpdates'))return Response.json({ok:true,result:[{update_id:5,message:{chat:{type:'private',id:42},from:{id:42},text:'/save Hello'}}]})
+    return Response.json({ok:true,result:true})
+  }})
+  assert.equal((await c.post('/action',{type:'connectTelegram',token,owner:'-1'})).status,400)
+  await c.action({type:'connectTelegram',token,owner})
+  await wait(50)
+  const connected=await c.state()
+  assert.equal(connected.telegramMode,'session')
+  assert.equal(connected.telegram,'Connected')
+  assert(!JSON.stringify(connected).includes(token))
+  assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(token))
+  const id=connected.runs[0].id
+  await c.until(id,'approval')
+  await c.action({type:'disconnectTelegram'})
+  await c.until(id,'cancelled')
+  assert.equal((await c.state()).telegramMode,'off')
+  c.close()
+  const next=await client(t,{folder:c.folder})
+  assert.equal((await next.state()).telegram,'Not configured')
+})
+test('Telegram verification failure never echoes the bot token or changes state',async t=>{
+  const c=await client(t,{transport:async url=>{throw Error('error at '+url)}})
+  const token='23:fake-token-for-tests'
+  const result=await c.post('/action',{type:'connectTelegram',token,owner:'12'})
+  assert.equal(result.status,502)
+  assert(!(await result.text()).includes(token))
+  assert.equal((await c.state()).telegramMode,'off')
+})
+test('named profiles use a private folder, port and model configuration',async t=>{
+  const {spawn}=await import('node:child_process')
+  const {createInterface}=await import('node:readline')
+  const {once}=await import('node:events')
+  const {mkdirSync,writeFileSync}=await import('node:fs')
+  const home=temp(t),folder=join(home,'.notx-web','profiles','mobile')
+  mkdirSync(folder,{recursive:true})
+  writeFileSync(join(folder,'.env'),'NOTX_API_BASE=http://127.0.0.1:8011/v1\nNOTX_MODEL=mobile\n')
+  const child=spawn(process.execPath,['bin/notx-web.mjs','start','--profile','mobile'],{
+    env:{...process.env,HOME:home,USERPROFILE:home,NOTX_HOME_DIR:join(home,'other'),NOTX_MODEL:'other',NOTX_API_BASE:'http://127.0.0.1:8012/v1'},
+    stdio:['ignore','pipe','inherit']
+  })
+  const timer=setTimeout(()=>child.kill(),10000)
+  try {
+    let url
+    for await(const line of createInterface({input:child.stdout}))if(line.startsWith('http://')){url=new URL(line);break}
+    assert(url)
+    const headers={origin:url.origin,'Content-Type':'application/json','x-notx':'web'}
+    const login=await fetch(url.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
+    headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    const state=await (await fetch(url.origin+'/state',{headers})).json()
+    assert.equal(state.profile,'mobile')
+    assert.equal(state.model,'mobile')
+    assert(existsSync(join(folder,'workspace.json')))
+    assert(!existsSync(join(home,'other')))
+  } finally {
+    clearTimeout(timer)
+    if(child.exitCode===null&&!child.signalCode) {
+      const exit=once(child,'exit')
+      child.kill()
+      await exit
+    }
+  }
+})

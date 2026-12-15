@@ -4,6 +4,8 @@
 
 One local Node.js process, one private workspace per OS account. No shared database, hosting subscription, public tunnel, Python runtime or third-party npm packages required. This repository includes an older Python bridge in parallel. Use the Node launchers below for the new app.
 
+[हिंदी में इंस्टॉल और पहला रन](QUICKSTART-HI.md)
+
 ## Start
 
 Install Node.js 22.13+ (22 or 24 LTS recommended). Download and extract this repository, open a terminal in the extracted folder and run
@@ -28,6 +30,12 @@ node server.mjs
 
 If port 8787 is busy use `node server.mjs --port 0`. Every computer can use the same loopback port independently. For a second profile on one machine choose a separate private NOTX_HOME_DIR and port.
 
+### Optional command and separate profiles
+
+In the extracted directory, run `npm install --global --offline --ignore-scripts .` if your npm prefix is user-writable. This adds `notx-web start` to your PATH without replacing an existing `notx` CLI. Keep the source folder if npm links to it. Otherwise continue using `node server.mjs` directly.
+
+Start a separate profile with `node server.mjs --profile study` or `notx-web start --profile study`. Named profiles live under `~/.notx-web/profiles/study/`, use their own .env and workspace.json, and choose a free port automatically unless specified. They do not inherit the default model or bot credentials. Use names of 1–32 lower-case letters, digits, underscores or dashes starting with a letter or digit. Profiles separate application data. Anyone with the same OS account may be able to read the files.
+
 ## First offline run
 
 Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run history. Try `/save My launch checklist`, review the exact note, approve once, then use `/find launch`. Try `/brief` with a paragraph for extractive key sentences or `/stats` for counts. The attachment control inserts small plain-text files for review. The clock schedules a single run in local time. A missed scheduled run starts on the next launch. Stop all cancels queued, active and scheduled work and persists across restarts. Resume enables new work only.
@@ -38,26 +46,52 @@ Copy `.env.example` to `.env` and edit it locally. Restrict file access to your 
 
 The model can answer directly or propose a tool using a JSON object with name and input. NotX validates tool names, checks permissions, feeds back results and bounded errors, and limits calls to four tools per objective. This needs a model that can follow JSON instructions. It does not guarantee answer accuracy. Two runs can execute at once. There is a 120-second execution budget per active phase. Pending permissions expire on restart.
 
+## Optional text files
+
+Start with `node server.mjs --files .` from a trusted folder, replacing the dot with the folder you choose. Use `/list` or `/read checklist.md`. To create a text file, type the following in the objective box, using Shift+Enter for a new line on desktop.
+
+```text
+/create checklist.md
+- Check the model
+- Run a calculation
+```
+
+Operations require approval. Only regular UTF-8 .txt, .md, .csv and .json files directly in this directory are supported. No recursive scans, hidden files or overwrites. Reading is limited to 24 KB and 12,000 characters. Creation uses the 6,000-character limit for objectives. Results of model-requested operations stay local until you review and share them. This option works without enabling shell access. Do not use a folder that untrusted users can modify.
+
 ## Terminal and installations
 
 ```sh
 node server.mjs --terminal .
 ```
 
-Choose your own working directory in place of the dot. Use `/shell node --version` to test. Direct commands and model-proposed commands both require explicit local approval. Read every command and path before approving. The shell uses your OS permissions and can access files beyond the starting directory. Use a limited account. Do not approve unknown scripts, requests for secrets or administrator access. Network package installations can run through approved commands if your machine is online. No unattended installs. Each command starts in the selected directory, has no interactive stdin, and ends the current run. Output is capped at 32 KB and the saved result at 12,000 characters. A 60-second timeout applies. Cancellation attempts to stop the process tree but cannot roll back completed actions or guarantee detached descendants stop.
+Choose your own working directory in place of the dot. Use `/shell node --version` to test. Direct commands and model-proposed commands both require explicit local approval. Read every command and path before approving. The shell uses your OS permissions and can access files beyond the starting directory. Use a limited account. Do not approve unknown scripts, requests for secrets or administrator access. Network package installations can run through approved commands if your machine is online. No unattended installs. Each command starts in the selected directory and has no interactive stdin. A direct /shell command ends the run. After a model-proposed command, inspect the result. **Finish locally** keeps it private. **Send and continue** passes only the text in the review box to the configured model. Remove secrets before sending. Output is capped at 32 KB and the saved result at 12,000 characters. A 60-second timeout applies. Cancellation attempts to stop the process tree but cannot roll back completed actions or guarantee detached descendants stop.
 
 ## Telegram
 
-Use a dedicated Telegram bot with long polling, no active webhook and no other polling clients. Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env. The latter is the owner's numeric Telegram user ID. Restart and inspect Integrations. Only this owner's private messages are accepted. Send /help, /new, /status, /cancel or /stop. New goals use Personal, appear under Runs, and share the local queue. Responses return via Telegram. Long replies are shortened. Terminal requests are disabled from Telegram. Review note access on localhost. The bot needs internet, and Telegram receives your messages and replies. Disable by removing both variables and restarting.
+Use a dedicated Telegram bot with long polling, no active webhook and no other polling clients. For a temporary connection, choose **Integrations → Connect Telegram** and provide the bot token and your personal numeric Telegram ID. The server verifies the bot using getMe and starts polling. Check the owner ID carefully. Disconnecting cancels outstanding Telegram runs. For persistent setup, set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env, restart and inspect Integrations. Only this owner's private messages are accepted. Send /help, /new, /status, /cancel or /stop. New goals use Personal, appear under Runs, and share the local queue. Responses return via Telegram. Long replies are shortened. Terminal and file requests are disabled from Telegram. Review note access on localhost. The bot needs internet, and Telegram receives your messages and replies. Disable by removing both variables and restarting.
 
 ## Data and maintenance
 
 Data is plain text at `~/.notx-web/workspace.json` by default. Protect this directory, .env and any exports. Close the app before copying or restoring the workspace file. Keep one running instance per folder. Separate OS accounts are needed on shared computers. Only use on a trusted machine and browser. Projects separate history, not OS permissions. Deleting local data cannot retract messages, provider records, backups or exported files. Limits per workspace are 30 projects, 60 notes, 150 runs and 20 active or scheduled runs. Export before deleting old conversations. Never enter secrets as objectives.
 
-Run `npm run doctor` for asset and configuration checks and `npm test` for local tests. Optional regression tests for the historical Python bridge use `python -m unittest discover -s tests`. See [legacy notes](docs/LEGACY_WEB.md) for that older workflow. The root index.html and server.py belong to it. Opening that HTML directly does not start the Node agent.
+From a source checkout run `npm run doctor` for asset and configuration checks and `npm test` for local tests. Optional regression tests for the historical Python bridge use `python -m unittest discover -s tests`. See [legacy notes](docs/LEGACY_WEB.md) for that older workflow. The root index.html and server.py belong to it. Opening that HTML directly does not start the Node agent.
 
 The original NotX mascot in assets/notx.webp is owner supplied. SHA-256 6820269174d65e4d7178da3f4887f49199fb5db6930ed5b33be4f53a27776181.
 
 ### Local model setup in the browser
 
 When .env does not specify a model, go to **Providers** and enter the port and model name of a running local server. **Test and save** requests a short response from the keyless loopback endpoint before saving the selection. A configured .env model takes precedence. Only recent turns from the same provider URL and model are eligible for automatic context. Plans in the timeline describe intended actions. Check the event list for actual outcomes.
+
+### Reproduce the offline model check
+
+For one tested configuration, start a local llama.cpp server with an already downloaded Qwen2.5-0.5B-Instruct Q4_K_M GGUF file. Replace the example filename with your actual path. A small model can still give inaccurate answers or choose the wrong tool.
+
+```sh
+llama-server -m qwen.gguf -a notx-local-test -c 4096 -np 1 --host 127.0.0.1 --port 18766 --temp 0 --no-webui
+```
+
+Use port `18766` and model `notx-local-test` in Providers. Try “Use the calc tool to compute 173 * 29. Then state the result.” Inspect Run history for the calculation before relying on the answer. This is an optional CPU example. The app does not download or run third-party model binaries on its own.
+
+## Distribution
+
+For a smaller install, download the NotX-Web artifact from a successful Local Node workspace run or run `npm pack --offline --ignore-scripts` in a source checkout. Extract the archive and run `node server.mjs` in the folder containing that file. This distribution omits the legacy bridge, developer tests and personal data.

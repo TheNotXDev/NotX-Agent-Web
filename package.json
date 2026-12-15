@@ -1,12 +1,34 @@
 {
-  "name":"notx-agent-web",
-  "version":"0.2.0",
-  "private":true,
-  "type":"module",
-  "engines":{"node":">=22.13.0"},
-  "scripts":{
-    "start":"node server.mjs",
-    "test":"node --test tests/node.test.mjs && node --check app/ui.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
-    "doctor":"node server.mjs --check"
-  }
+  "name": "notx-agent-web",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/node.test.mjs && node --check app/ui.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
+    "doctor": "node server.mjs --check"
+  },
+  "bin": {
+    "notx-web": "bin/notx-web.mjs"
+  },
+  "files": [
+    ".env.example",
+    "app/home.html",
+    "app/ui.js",
+    "app/ui.css",
+    "assets/notx.webp",
+    "bin/notx-web.mjs",
+    "engine.mjs",
+    "files.mjs",
+    "server.mjs",
+    "store.mjs",
+    "telegram.mjs",
+    "terminal.mjs",
+    "start.sh",
+    "start.bat",
+    "QUICKSTART-HI.md"
+  ]
 }
