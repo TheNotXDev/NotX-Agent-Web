@@ -285,7 +285,7 @@ export function configFor(env) {
   check(!u.search&&!u.hash&&!u.username&&!u.password &&
     (u.protocol==='https:' || (u.protocol==='http:' && ['127.0.0.1','[::1]','localhost'].includes(u.hostname))), 'Use HTTPS or a local model.')
   const route=adapter==='ollama'?'/api/chat':'/chat/completions'
-  return {...inferenceLimits(env),answerOnly:env.NOTX_ANSWER_ONLY==='1',adapter,url:u.href.replace(/\/$/,'')+route,model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
+  return {...inferenceLimits(env),stream:env.NOTX_STREAM==='1',answerOnly:env.NOTX_ANSWER_ONLY==='1',adapter,url:u.href.replace(/\/$/,'')+route,model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
 }
 // Bound provider I/O even when an adapter ignores AbortSignal.
 async function abortable(signal,operation) {
@@ -304,11 +304,12 @@ async function abortable(signal,operation) {
     signal.removeEventListener('abort',onAbort)
   }
 }
-export async function complete(config,messages,signal,transport=fetch,measure) {
+export async function complete(config,messages,signal,transport=fetch,measure,progress) {
   if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
-  const request={model:config.model,messages,stream:false}
+  const request={model:config.model,messages,stream:!!config.stream}
+  if(request.stream&&config.adapter==='openai')request.stream_options={include_usage:true}
   if(config.adapter==='ollama'){
     if(config.outputTokens)request.options={num_predict:config.outputTokens}
   }else request.max_tokens=config.outputTokens
@@ -331,16 +332,50 @@ export async function complete(config,messages,signal,transport=fetch,measure) {
     })
   }
   const reader=res.body.getReader(), decoder=new TextDecoder()
-  let json=''
+  const type=res.headers?.get('content-type')||''
+  const streaming=config.stream&&/text\/event-stream|application\/(?:x-)?ndjson/i.test(type)
+  let json='',received=0,contentText='',finished=false,usage
+  function line(raw) {
+    raw=raw.trim()
+    if(!raw||raw.startsWith(':')||raw.startsWith('event:'))return
+    const data=raw.replace(/^data:\s*/,'')
+    if(data==='[DONE]'){finished=true;return}
+    const chunk=JSON.parse(data)
+    const choice=chunk.choices?.[0]
+    check(!chunk.error&&!['length','content_filter'].includes(choice?.finish_reason)&&chunk.done_reason!=='length','Incomplete model stream.',502)
+    const delta=choice?.delta?.content??chunk.message?.content??''
+    check(typeof delta==='string'&&contentText.length+delta.length<=12000,'Invalid model stream.',502)
+    contentText+=delta
+    if(chunk.usage)usage=chunk.usage
+    if(chunk.done){
+      finished=true
+      usage={prompt_tokens:chunk.prompt_eval_count,completion_tokens:chunk.eval_count}
+    }
+    if(delta)progress?.(contentText)
+  }
   try {
     for(;;) {
       const {value,done}=await abortable(signal,()=>reader.read())
       if(done) break
       json+=decoder.decode(value,{stream:true})
-      check(json.length<500000,'Model response too large.',502)
+      received+=value.byteLength
+      check(received<500000,'Model response too large.',502)
+      if(streaming){
+        const lines=json.split('\n')
+        json=lines.pop()
+        for(const entry of lines)line(entry)
+        if(finished)break
+      }
     }
   } finally {void reader.cancel().catch(()=>{})}
   signal.throwIfAborted()
+  if(streaming){
+    if(!finished)line(json+decoder.decode())
+    check(finished,'Model stream ended prematurely.',502)
+    measure?.(usage)
+    check(!config.key||!contentText.includes(config.key),'Sensitive response discarded.',502)
+    return clean(contentText,12000)
+  }
   const payload=JSON.parse(json+decoder.decode())
   const ollama=config.adapter==='ollama'
   check(!payload.error&&payload.done!==false&&payload.choices?.[0]?.finish_reason!=='length','Incomplete provider response.',502)
@@ -502,7 +537,9 @@ async function boundedModelRequest(store,id,claim,config,messages,signal,transpo
     try {
       const started=performance.now()
       let report
-      const answer=await complete(config,messages,signal,transport,usage=>{report=usage})
+      const answer=await complete(config,messages,signal,transport,usage=>{report=usage},text=>{
+        if(!signal.aborted)config.onProgress?.(id,claim,config.answerOnly&&!config.key&&!text.trimStart().startsWith('<')?text:'',text.length)
+      })
       signal.throwIfAborted()
       await store.change(s=>{
         const r=mustRun(s,id)

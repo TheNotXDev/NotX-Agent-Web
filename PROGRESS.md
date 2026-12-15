@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- C — N03 N04 N09 N10 N11
+- C — N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
@@ -108,3 +108,7 @@ Requires P02. Added native Ollama chat alongside OpenAI-compatible chat with sep
 ## P09 — IMPLEMENTED
 
 Requires P08. Verified llama.cpp build 13335 with SHA-256 checked SmolLM2-135M-Instruct Q4_K_M on Linux loopback. The original full agent prompt timed out and a capped attempt reached the limit. Answers-only mode passed node tests/local-model.mjs openai 18766 smol with 37 input and 82 output tokens. One-word instruction adherence failed. Do not claim this model can reliably use tools. npm test passed 55/55. Ollama is fixture-tested only. Next is N03.
+
+## N03 — IMPLEMENTED
+
+Requires P08. Optional SSE and NDJSON decoding validates completion markers. In-memory progress is available after reconnect and limited to character counts for tool-enabled or keyed models. The browser polls at 1.6 seconds so short streams may finish between polls. Corrected a fixture assertion that included a prior completed run. npm test passed 56/56. Live llama.cpp streaming reported 37 input, 62 output and 36 cached input tokens. Next is N04.

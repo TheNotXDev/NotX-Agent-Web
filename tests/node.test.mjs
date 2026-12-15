@@ -917,3 +917,27 @@ test('answers-only model cannot launch actions even when responding with a tool 
   assert.equal(r.answer,content)
   assert.equal((await c.state()).notes.length,0)
 })
+
+test('streaming reconnect gets partial answer and truncated stream cannot complete',async t=>{
+  let controller
+  const c=await client(t,{env:{...env,NOTX_API_KEY:'',NOTX_STREAM:'1',NOTX_ANSWER_ONLY:'1'},transport:async(_,opts)=>{
+    assert.equal(JSON.parse(opts.body).stream,true)
+    return new Response(new ReadableStream({start(ctrl){
+      controller=ctrl
+      ctrl.enqueue(Buffer.from('data: {"choices":[{"delta":{"content":"Hel'))
+      ctrl.enqueue(Buffer.from('lo"}}]}\n\n'))
+    }}),{headers:{'content-type':'text/event-stream'}})
+  }})
+  for(const done of [true,false]){
+    const id=await c.action({type:'run',goal:'Say hello'})
+    for(let n=0;n<100&&!(await c.state()).runs[0].stream;n++)await wait(10)
+    assert.equal((await c.state()).runs[0].stream.text,'Hello')
+    const onDisk=JSON.parse(readFileSync(join(c.folder,'workspace.json'),'utf8')).runs.find(r=>r.id===id)
+    assert(!onDisk.stream&&!onDisk.answer&&!JSON.stringify(onDisk).includes('"Hello"'))
+    if(done)controller.enqueue(Buffer.from('data: [DONE]\n\n'))
+    controller.close()
+    const r=await c.until(id,done?'completed':'failed')
+    assert(!r.stream)
+    if(done)assert.equal(r.answer,'Hello')
+  }
+})

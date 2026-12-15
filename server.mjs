@@ -46,7 +46,13 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     files:filesRoot?fileTools(filesRoot):null,
     shell:workspace?(cmd,sig)=>terminal(cmd,workspace,sig):null
   }
-  const capabilities={patch:!!local.patch,shell:!!workspace,files:!!local.files}
+  const partial=new Map()
+  let streamVersion=0
+  function onProgress(id,claim,text,count) {
+    partial.set(id,{claim,text,count})
+    streamVersion++
+  }
+  const capabilities={onProgress,patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const fixed=configFor(env)
   const budget=executionBudget(env)
   const store=openStore(folder)
@@ -81,7 +87,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       const signal=AbortSignal.any([exit.signal,controller.signal])
       execute(store,r.id,config,signal,transport,local,budget).catch(()=>{
         if(!closed)console.error('Workspace update failed. Check free space and permissions.')
-      }).finally(()=>{jobs.delete(r.id)})
+      }).finally(()=>{jobs.delete(r.id);if(partial.delete(r.id))streamVersion++})
     }
   }
   const server=http.createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
@@ -120,11 +126,11 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       }
       check(req.headers.cookie?.split(/; */).includes(cookie),'Open the private URL printed by NotX.',401)
       if(req.method==='GET'&&req.url==='/state') {
-        const tag=store.version()+'-'+bot.state
+        const tag=store.version()+'-'+bot.state+'-'+streamVersion
         res.setHeader('X-Workspace-Version',tag)
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped,style}=store.read()
-        return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
+        return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }

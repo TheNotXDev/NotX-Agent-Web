@@ -158,6 +158,7 @@ function runCard(r) {
   if(r.usage?.modelCalls)html+=usageSummary([r])
   if(r.pending)html+=approvalCard(r)
   if(r.status==='running'||r.status==='queued')html+='<p role="status" class="working">'+escapeHTML(r.events.at(-1).label)+'</p>'
+  if(r.stream)html+='<small>Receiving response · '+escapeHTML(r.stream.count)+' characters</small><div class="copy">'+escapeHTML(r.stream.text)+'</div>'
   if(r.responseSource==='model')html+='<small>Model response · review claims against the recorded actions.</small>'
   for(const item of r.evidence||[])html+='<small>'+escapeHTML(item.kind==='command'?
     'Command exit '+(item.exit??item.signal??'unavailable')+(item.testsPassed?' · passing test summary detected':''):

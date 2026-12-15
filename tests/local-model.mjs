@@ -9,7 +9,7 @@ import {start} from '../server.mjs'
 const [, ,adapter,port,name]=process.argv
 assert(['openai','ollama'].includes(adapter)&&name,'Provide adapter, port and model name.')
 const folder=mkdtempSync(join(tmpdir(),'notx-model-'))
-const app=await start({folder,port:0,env:{NOTX_OUTPUT_TOKENS:'256'}})
+const app=await start({folder,port:0,env:{NOTX_OUTPUT_TOKENS:'256',NOTX_STREAM:process.env.NOTX_STREAM}})
 try {
   const headers={'x-notx':'web',origin:app.origin,'content-type':'application/json'}
   const post=(route,value)=>fetch(app.origin+route,{method:'POST',headers,body:JSON.stringify(value)})
