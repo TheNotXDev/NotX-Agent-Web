@@ -229,6 +229,27 @@ export function mutate(s,a) {
       s.style={tone,sarcasm,length}
       return
     }
+    case 'task':
+    case 'taskStatus': {
+      const project=s.projects.find(p=>p.id===a.project)
+      check(project,'Choose a project.')
+      const tasks=project.tasks??=[]
+      if(a.type==='task'){
+        const title=clean(a.text,180)
+        check(tasks.length<50,'Project task limit reached.')
+        check(!a.after||tasks.some(t=>t.id===a.after),'Choose a prerequisite in this project.')
+        tasks.push({id:uid(),title,after:a.after||null,status:'todo',history:[{status:'todo',at:Date.now()}]})
+        return
+      }
+      const task=tasks.find(t=>t.id===a.id)
+      check(task&&['todo','active','done'].includes(a.status)&&task.status!==a.status,'Invalid task transition.')
+      if(a.status!=='todo'&&task.after)
+        check(tasks.some(t=>t.id===task.after&&t.status==='done'),'Finish the prerequisite first.',409)
+      if(a.status!=='done')check(!tasks.some(t=>t.after===task.id&&t.status!=='todo'),'Reset dependent tasks first.',409)
+      task.status=a.status
+      task.history=[...task.history.slice(-29),{status:a.status,at:Date.now()}]
+      return
+    }
     case 'newProject': {
       const name=clean(a.name,50)
       check(s.projects.length<30 && !s.projects.some(p=>p.name.toLowerCase()===name.toLowerCase()),'Duplicate name or project limit reached.')

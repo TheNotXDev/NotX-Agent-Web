@@ -149,6 +149,19 @@ function usageSummary(runs) {
   if(runs.some(r=>r.usage?.estimatedUSD!==undefined))parts.push('Estimated USD '+sum('estimatedUSD').toFixed(6)+' for priced usage')
   return '<small>'+escapeHTML(parts.join(' · '))+'</small>'
 }
+function taskBoard(p) {
+  const tasks=p.tasks||[]
+  const rows=tasks.map(t=>{
+    const before=tasks.find(x=>x.id===t.after)
+    const blocked=before&&before.status!=='done'
+    return '<details data-run="task-'+t.id+'"><summary>'+escapeHTML(t.title)+' · '+(blocked?'blocked':escapeHTML(t.status))+'</summary>'+
+      (before?'<small>After '+escapeHTML(before.title)+'</small>':'')+
+      t.history.map(h=>'<small>'+time(h.at)+' · '+escapeHTML(h.status)+'</small>').join('')+
+      (blocked?'':button('taskStatus',t.status==='todo'?'Start':t.status==='active'?'Complete':'Reopen',t.id))+'</details>'
+  }).join('')
+  return panel('<h3>'+escapeHTML(p.name)+' tasks</h3><p>'+tasks.filter(t=>t.status==='done').length+' of '+tasks.length+' complete · '+escapeHTML(state.profile)+'</p>'+
+    rows+button('task','Add task',p.id))
+}
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
   if(r.steps) {
@@ -223,6 +236,7 @@ function render() {
   }
   if(page==='Runs')view=head('Runs','Execution history for the selected project.')+panel('<strong>Project usage</strong>'+usageSummary(runs))+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
+  if(page==='Projects')view+=taskBoard(state.projects.find(p=>p.id===project))
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint, or set NOTX_PROVIDER=ollama with a server root URL. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to eight selected turns go to the configured server.</p>')
@@ -327,6 +341,22 @@ document.addEventListener('click',async e=>{
         const selected=document.querySelector('[data-run="'+run.id+'"]').closest('.panel')
         selected.scrollIntoView({block:'start'})
         return
+      }
+      case 'task':{
+        const tasks=state.projects.find(p=>p.id===id).tasks||[]
+        const text=prompt('Task title')
+        if(!text)return
+        const choice=tasks.length?prompt('Prerequisite number, or leave blank for none\n'+tasks.map((t,i)=>(i+1)+'. '+t.title).join('\n'),''):''
+        if(choice===null)return
+        const after=choice?tasks[Number(choice)-1]?.id:null
+        if(choice&&!after)return toast('Choose a valid prerequisite number.')
+        await act({type:'task',project:id,text,after})
+        break
+      }
+      case 'taskStatus':{
+        const task=state.projects.find(p=>p.id===project).tasks.find(t=>t.id===id)
+        await act({type:action,project,id,status:task.status==='todo'?'active':task.status==='active'?'done':'todo'})
+        break
       }
       case 'create':case 'note':return edit(action)
       case 'deleteProject':if(confirm('Delete this project, conversations and notes?'))await act({type:action,project:id});break

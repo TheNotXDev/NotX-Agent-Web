@@ -1036,3 +1036,19 @@ test('daily series keeps wall time across DST and persists only one cancellable 
   await reopened.action({type:'cancel',id:next.id})
   assert.equal((await reopened.state()).runs.filter(active).length,0)
 })
+
+test('project tasks enforce dependency order, history and project isolation',async t=>{
+  const c=await client(t),project='personal'
+  await c.action({type:'task',project,text:'First'})
+  const tasks=async()=>(await c.state()).projects[0].tasks
+  const after=(await tasks())[0].id
+  const other=await c.action({type:'newProject',name:'Separate'})
+  assert.equal((await c.post('/action',{type:'task',project:other,text:'Other',after})).status,400)
+  await c.action({type:'task',project,text:'Second',after})
+  const child={type:'taskStatus',project,id:(await tasks())[1].id,status:'active'}
+  assert.equal((await c.post('/action',child)).status,409)
+  await c.action({...child,id:after,status:'done'})
+  await c.action(child)
+  assert.equal((await c.post('/action',{...child,id:after,status:'todo'})).status,409)
+  assert.deepEqual((await tasks())[1].history.map(h=>h.status),['todo','active'])
+})
