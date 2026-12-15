@@ -264,7 +264,10 @@ function render() {
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
-    if(pending.length)view=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
+    if(!state.onboarded)view=panel('<strong>Set up this workspace</strong><p>Use the workspace selector to switch projects. Local tools work immediately. A model receives your prompts only when connected.</p>'+
+      '<small>Model · '+escapeHTML(state.model||'Off')+' · Terminal '+(state.workspace?'requires review':'off')+' · Text files '+(state.filesRoot?'require review':'off')+'</small>'+
+      '<div class="row">'+button('create','Create project')+button('go','Choose model','Providers')+button('go','Review access','Settings')+button('onboard','Done','','primary')+'</div>')
+    if(pending.length)view+=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
   }
   if(page==='Conversations'){
     if(thread)view='<div class="row">'+button('go','All conversations','Conversations')+'<div class="spacer"></div>'+button('remove','Delete conversation',thread,'danger')+'</div>'+chain.map(runCard).join('')
@@ -382,6 +385,7 @@ document.addEventListener('click',async e=>{
     switch(action) {
       case 'bot':$('botError').textContent='';$('botModal').showModal();break
       case 'unbot':if(confirm('Disconnect and cancel any active Telegram runs?'))await act({type:'disconnectTelegram'});break
+      case 'onboard':await act({type:'onboard'});break
       case 'runFilter':runFilter=id;render();break
       case 'go':return go(id)
       case 'open':return go('Overview','',id)

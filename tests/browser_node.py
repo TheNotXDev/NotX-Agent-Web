@@ -39,6 +39,10 @@ def exercise(browser, url, width):
     page.goto(url)
     expect(page.locator("#goal")).to_be_visible()
     assert "#" not in page.url
+    if width == 320:
+        expect(page.get_by_text("Set up this workspace")).to_be_visible()
+        page.locator('[data-action="onboard"]').click()
+    expect(page.get_by_text("Set up this workspace")).to_be_hidden()
     fits()
     for name in ("Projects", "Knowledge", "Providers", "Integrations",
                  "Settings", "Runs", "Conversations", "Overview"):

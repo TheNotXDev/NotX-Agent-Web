@@ -245,6 +245,7 @@ export function mutate(s,a) {
       check(s.skills?.some(x=>x.name===a.name),'Skill unavailable.')
       s.skills=s.skills.filter(x=>x.name!==a.name)
       return
+    case 'onboard':s.onboarded=true;return
     case 'style': {
       const {tone,sarcasm,length}=a
       check(['neutral','professional','witty'].includes(tone)&&

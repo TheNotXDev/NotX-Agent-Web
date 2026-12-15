@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- E — N19 N20 R08
+- E — N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
@@ -171,6 +171,10 @@ Schema 1 retains legacy workspace shape and checks a SHA-256 digest. Legacy file
 
 Requires P14. Versioned AES-256-GCM backup with scrypt, no overwrite, stopped restore and no connection or checkpoint replay. Two focused migration and backup tests passed. Filesystem hard-link support is required. Next is P18.
 
-## P18 — TESTING
+## P18 — IMPLEMENTED
 
 Runs now filters by active work, schedules, errors and plans, alongside usage and approvals. UI syntax and static checks passed. Browser checks grouped with N19.
+
+## N19 — IMPLEMENTED
+
+Requires P18. Setup includes project creation, provider setup and visibility of local permission options. Browser tests passed five widths including setup persistence and P18 attention filtering. Next is N20.
