@@ -278,10 +278,14 @@ function inferenceLimits(env) {
 }
 export function configFor(env) {
   if (!env.NOTX_MODEL || !env.NOTX_API_BASE) return null
+  const adapter=env.NOTX_PROVIDER||'openai'
+  check(['openai','ollama'].includes(adapter),'Choose openai or ollama.')
+  check(typeof env.NOTX_MODEL==='string'&&/^[a-zA-Z0-9._:/+-]{1,150}$/.test(env.NOTX_MODEL),'Invalid model identifier.')
   const u=new URL(env.NOTX_API_BASE)
   check(!u.search&&!u.hash&&!u.username&&!u.password &&
     (u.protocol==='https:' || (u.protocol==='http:' && ['127.0.0.1','[::1]','localhost'].includes(u.hostname))), 'Use HTTPS or a local model.')
-  return {...inferenceLimits(env),url:u.href.replace(/\/$/,'')+'/chat/completions',model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
+  const route=adapter==='ollama'?'/api/chat':'/chat/completions'
+  return {...inferenceLimits(env),adapter,url:u.href.replace(/\/$/,'')+route,model:env.NOTX_MODEL,key:env.NOTX_API_KEY}
 }
 // Bound provider I/O even when an adapter ignores AbortSignal.
 async function abortable(signal,operation) {
@@ -304,9 +308,13 @@ export async function complete(config,messages,signal,transport=fetch,measure) {
   if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
   if(config.key) headers.Authorization='Bearer '+config.key
+  const request={model:config.model,messages,stream:false}
+  if(config.adapter==='ollama'){
+    if(config.outputTokens)request.options={num_predict:config.outputTokens}
+  }else request.max_tokens=config.outputTokens
   const res=await abortable(signal,async()=>{
     const response=await transport(config.url,{method:'POST',headers,redirect:'error',signal,
-      body:JSON.stringify({model:config.model,messages,stream:false,max_tokens:config.outputTokens})})
+      body:JSON.stringify(request)})
     if(signal.aborted) {
       // A late response cannot dispatch a tool or overwrite a terminal run.
       if(response.body)void response.body.cancel().catch(()=>{})
@@ -334,8 +342,10 @@ export async function complete(config,messages,signal,transport=fetch,measure) {
   } finally {void reader.cancel().catch(()=>{})}
   signal.throwIfAborted()
   const payload=JSON.parse(json+decoder.decode())
-  const value=payload.choices?.[0]?.message?.content
-  measure?.(payload.usage)
+  const ollama=config.adapter==='ollama'
+  check(!payload.error&&payload.done!==false&&payload.choices?.[0]?.finish_reason!=='length','Incomplete provider response.',502)
+  const value=ollama?payload.message?.content:payload.choices?.[0]?.message?.content
+  measure?.(ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
   const content=clean(value,12000)
   check(!config.key||!content.includes(config.key),'Provider returned sensitive credentials. Response discarded.',502)
   return content

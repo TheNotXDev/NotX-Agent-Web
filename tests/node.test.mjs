@@ -888,3 +888,23 @@ test('restart requires a fresh approval bound to the same destination without re
   assert.equal((await next.post('/action',{type:'reviewAgain',id})).status,409)
   assert.equal(readFileSync(join(filesRoot,'check.txt'),'utf8'),'Hello')
 })
+
+test('native Ollama adapter persists after a live-style probe and reports usage',async t=>{
+  const folder=temp(t)
+  const transport=async(url,opts)=>{
+    assert.equal(url,'http://127.0.0.1:11434/api/chat')
+    assert.equal(opts.redirect,'error')
+    assert.equal(JSON.parse(opts.body).model,'fixture:small')
+    return Response.json({done:true,message:{content:'Ready'},prompt_eval_count:34,eval_count:1})
+  }
+  const c=await client(t,{folder,transport})
+  const setup={type:'local',port:11434,name:'fixture:small',adapter:'ollama'}
+  assert.equal((await c.post('/action',{...setup,adapter:'unknown'})).status,400)
+  await c.action(setup)
+  c.close()
+  const next=await client(t,{folder,transport})
+  assert.equal((await next.state()).adapter,'ollama')
+  const r=await next.until(await next.action({type:'run',goal:'Hello'}),'completed')
+  assert.equal(r.answer,'Ready')
+  assert.equal(r.usage.inputTokens,34)
+})
