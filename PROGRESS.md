@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- D — P13 N12 N13 N16 P10 N14 N15
+- D — N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
 - F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
@@ -135,3 +135,7 @@ Requires P15 and P14 storage primitives. Daily and weekly schedules are limited 
 ## P12 — IMPLEMENTED
 
 Requires P06. Profile-scoped projects now track up to 50 tasks each, a prerequisite per task, progress and the latest 30 transitions. npm test passed 62/62 including cross-project rejection and dependent state changes. Next is P13.
+
+## P13 — IMPLEMENTED
+
+Requires P06 and P16. One validated short UTF-8 text attachment per immediate browser run, separated from commands. Model outputs for attachment requests cannot dispatch tools. Deletion removes the attachment only. npm test passed 63/63. Next is N12.

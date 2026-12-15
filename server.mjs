@@ -142,10 +142,10 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         await bot.configure(data)
         return json(200,{ok:true})
       }
-      for(const field of ['goal','text','name','description','template']) {
-        if(typeof data[field]!=='string')continue
+      for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
+        if(typeof value!=='string')continue
         for(const credential of [config?.key,env.TELEGRAM_BOT_TOKEN,launch,session])
-          check(!credential||!data[field].includes(credential),'Remove credentials before saving.')
+          check(!credential||!value.includes(credential),'Remove credentials before saving.')
       }
       if(['local','disconnect','probe'].includes(data.type)) {
         check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)

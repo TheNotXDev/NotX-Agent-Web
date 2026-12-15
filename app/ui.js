@@ -22,7 +22,7 @@ const panel=body=>'<section class="panel">'+body+'</section>'
 const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
 const pages=Object.keys(paths).slice(0,8)
 let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
-const drafts=new Map()
+const drafts=new Map(),attachments=new Map()
 let filter=''
 const draftKey=()=>project+'/'+thread
 function toast(msg) {
@@ -164,6 +164,7 @@ function taskBoard(p) {
 }
 function runCard(r) {
   let html='<div class="row">'+badge(r)+'<small>'+time(r.at)+' · '+r.source+'</small></div><div class="copy"><b>'+escapeHTML(r.goal)+'</b></div>'
+  if(r.attachment)html+='<details data-run="attachment-'+r.id+'"><summary>'+escapeHTML(r.attachment.name)+'</summary><pre>'+escapeHTML(r.attachment.text)+'</pre>'+button('deleteAttachment','Delete attachment',r.id)+'</details>'
   if(r.steps) {
     const items=r.steps.map(step=>{
       const link=step.recovers?' · revises #'+step.recovers:step.dependsOn.length?' · after #'+step.dependsOn.join(', #'):''
@@ -222,6 +223,7 @@ function render() {
   $('composer').hidden=!(page==='Overview'||(page==='Conversations'&&chain[0]?.source==='web'))
   $('send').disabled=busy||state.stopped
   updateHint()
+  showAttachment()
   $('model').textContent=state.model||'Local tools'
   $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
@@ -342,6 +344,10 @@ document.addEventListener('click',async e=>{
         selected.scrollIntoView({block:'start'})
         return
       }
+      case 'detach':attachments.delete(draftKey());showAttachment();break
+      case 'deleteAttachment':
+        if(confirm('Delete the attached text? Answers and provider copies may remain.'))await act({type:action,project:run.project,id})
+        break
       case 'task':{
         const tasks=state.projects.find(p=>p.id===id).tasks||[]
         const text=prompt('Task title')
@@ -430,11 +436,14 @@ $('composer').onsubmit=async e=>{
   if(!$('schedule').hidden&&!$('when').value)return toast('Choose a time or close the clock.')
   const time=$('when').value?new Date($('when').value).getTime():0
   if(time && time<=Date.now())return toast('Choose a future time.')
-  const sentKey=draftKey(),sentGoal=$('goal').value
+  const sentKey=draftKey(),sentGoal=$('goal').value,attachment=attachments.get(sentKey)
+  if(attachment&&!/^\/(brief|stats)$/i.test(sentGoal.trim())&&state.model&&
+    !confirm('Send '+attachment.name+' to '+state.model+' at '+state.endpoint+'?'))return
   busy=true
   $('send').disabled=true
   try {
-    const result=await api('/action',{type:'run',project,thread,goal:$('goal').value,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+    const result=await api('/action',{type:'run',project,thread,attachment,goal:$('goal').value,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+    if(attachments.get(sentKey)===attachment)attachments.delete(sentKey)
     if(draftKey()===sentKey&&$('goal').value===sentGoal)$('goal').value=''
     if(drafts.get(sentKey)===sentGoal)drafts.delete(sentKey)
     await refresh(true)
@@ -466,13 +475,20 @@ $('file').onchange=async e=>{
   const f=e.target.files[0]
   e.target.value=''
   if(!f)return
-  if(f.size>24000)return toast('Choose a smaller text file.')
-  const text=await f.text()
-  const value=$('goal').value+'\n'+text
-  if(text.includes('\0')||value.length>6000)return toast('Use plain text up to 6,000 characters total.')
-  $('goal').value=value
-  updateHint()
-  toast('Text inserted. Review before sending.')
+  const key=draftKey()
+  if(f.size>24000||!/\.(txt|md|csv|json)$/i.test(f.name))return toast('Choose a text file up to 24 KB.')
+  try {
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())
+    if(!text.trim()||text.includes('\0')||text.length>6000)return toast('Use plain text up to 6,000 characters.')
+    if(key!==draftKey())return
+    attachments.set(key,{name:f.name,text})
+    showAttachment()
+  }catch{toast('Choose a readable UTF-8 file.')}
+}
+function showAttachment(){
+  const file=attachments.get(draftKey())
+  $('attachment').hidden=!file
+  $('attachment').innerHTML=file?'<details><summary>'+escapeHTML(file.name)+'</summary><pre>'+escapeHTML(file.text)+'</pre></details>'+button('detach','Remove attachment'):''
 }
 async function boot(){
   const key=location.hash.slice(1)
