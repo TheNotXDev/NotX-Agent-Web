@@ -17,8 +17,14 @@ export function receive(s,update,owner) {
     last.notified=last.status
     return 'Cancelled.'
   }
+  if(/^\/(github|mcp|browse|skill|delegate|discord|whatsapp)\b/i.test(text))return 'Use this capability locally.'
   if(/^\/shell\b/i.test(text)) return 'Terminal is local only.'
   if(/^\/(read|list|create|edit|code|patch)\b/i.test(text))return 'Files are local only.'
+  if(s.stopped)return 'Stopped. Resume locally.'
+  const now=Date.now()
+  s.telegram.recent=(s.telegram.recent||[]).filter(at=>at>now-60000)
+  if(s.telegram.recent.length>=10)return 'Request limit reached. Try again in a minute.'
+  s.telegram.recent.push(now)
   try {
     addRun(s,{goal:text,thread:s.telegram.thread},'telegram')
     return 'Queued in NotX.'

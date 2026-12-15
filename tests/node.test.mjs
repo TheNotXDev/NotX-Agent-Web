@@ -1098,3 +1098,16 @@ test('GitHub connector pins the configured repository and denies comments by def
   assert.equal(calls,1)
   assert(!JSON.stringify(await c.state()).includes('fixture-token'))
 })
+
+test('Telegram rate limit preserves stop access and blocks connector forwarding',()=>{
+  const s=initial()
+  let n=0
+  const msg=text=>receive(s,{update_id:++n,message:{chat:{type:'private',id:42},from:{id:42},text}},'42')
+  assert.match(msg('/github pr 4'),/locally/)
+  assert.equal(s.runs.length,0)
+  for(let i=0;i<10;i++){msg('/new');assert.match(msg('Hello'),/Queued/)}
+  assert.match(msg('Again'),/limit/)
+  msg('/stop')
+  assert(s.stopped)
+  assert(!s.runs.some(active))
+})
