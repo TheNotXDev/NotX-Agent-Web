@@ -23,7 +23,7 @@ const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
 const pages=Object.keys(paths).slice(0,8)
 let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
 const drafts=new Map(),attachments=new Map()
-let filter=''
+let filter='',runFilter='all'
 const draftKey=()=>project+'/'+thread
 function toast(msg) {
   $('toast').textContent=msg
@@ -71,7 +71,7 @@ async function act(data) {
 }
 function go(next,target='',pid=project) {
   drafts.set(draftKey(),$('goal').value)
-  project=pid;thread=target;page=next;filter=''
+  project=pid;thread=target;page=next;filter='';runFilter='all'
   $('goal').value=drafts.get(draftKey())||''
   $('schedule').hidden=$('picker').hidden=true
   $('when').value=''
@@ -271,7 +271,15 @@ function render() {
     else view=head('Conversations','Open a thread to read its history or continue working.')+
       '<input id="search" type="search" aria-label="Search conversations" placeholder="Search goals and results…" value="'+escapeHTML(filter)+'"><div id="matches">'+list(matchingThreads(),filter?'No matching conversations.':'No conversations yet.')+'</div>'
   }
-  if(page==='Runs')view=head('Runs','Execution history for the selected project.')+panel('<strong>Project usage</strong>'+usageSummary(runs))+(pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+list(runs)
+  if(page==='Runs'){
+    const groups={all:runs,active:runs.filter(r=>['running','queued'].includes(r.status)),
+      scheduled:runs.filter(r=>r.status==='scheduled'),attention:runs.filter(r=>['failed','interrupted','denied'].includes(r.status)),
+      plans:runs.filter(r=>r.steps?.length)}
+    view=head('Runs','Execution history for the selected project.')+panel('<strong>Project usage</strong>'+usageSummary(runs))+
+      (pending.length?'<h3>Awaiting approval across projects</h3>'+list(pending)+'<h3>Current project</h3>':'')+
+      '<div class="row">'+Object.entries(groups).map(([key,items])=>button('runFilter',key+' · '+items.length,key,key===runFilter?'primary':'')).join('')+'</div>'+
+      list(groups[runFilter],'No runs in this view.')
+  }
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
   if(page==='Projects')view+=taskBoard(state.projects.find(p=>p.id===project))
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
@@ -374,6 +382,7 @@ document.addEventListener('click',async e=>{
     switch(action) {
       case 'bot':$('botError').textContent='';$('botModal').showModal();break
       case 'unbot':if(confirm('Disconnect and cancel any active Telegram runs?'))await act({type:'disconnectTelegram'});break
+      case 'runFilter':runFilter=id;render();break
       case 'go':return go(id)
       case 'open':return go('Overview','',id)
       case 'detail':{

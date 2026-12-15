@@ -43,6 +43,9 @@ def exercise(browser, url, width):
     for name in ("Projects", "Knowledge", "Providers", "Integrations",
                  "Settings", "Runs", "Conversations", "Overview"):
         visit(name)
+    visit("Runs")
+    page.locator('[data-action="runFilter"][data-id="attention"]').click()
+    fits()
     visit("Settings")
     page.locator("#voice select[name=tone]").select_option("professional")
     page.get_by_role("button", name="Save style").click()
