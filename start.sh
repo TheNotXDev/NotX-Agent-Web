@@ -1,4 +1,5 @@
 #!/usr/bin/env sh
 set -eu
-cd "$(dirname "$0")"
-exec node server.mjs "$@"
+# Resolve the launcher without changing the caller's --files or --terminal directory.
+base=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+exec node "$base/server.mjs" "$@"

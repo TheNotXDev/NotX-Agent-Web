@@ -1,5 +1,4 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-node server.mjs %*
+node "%~dp0server.mjs" %*
 exit /b %errorlevel%

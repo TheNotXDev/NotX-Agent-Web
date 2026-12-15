@@ -32,6 +32,13 @@ jobs:
           python-version: "3.12"
       - name: Test localhost bridge and request validation
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - uses: actions/setup-node@v4
+        if: matrix.os == 'macos-15-intel'
+        with:
+          node-version: 24
+      - name: Exercise Node launcher and localhost on Intel
+        if: matrix.os == 'macos-15-intel'
+        run: node tests/platform.mjs
       - name: Check Unix launcher
         if: runner.os != 'Windows'
         run: |

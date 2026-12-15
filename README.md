@@ -150,3 +150,7 @@ Finish all runs and schedules and stop the server. Supply NOTX_BACKUP_PASSPHRASE
 Set `NOTX_LOCAL_ONLY=1` before startup and omit --terminal for local-only operation. It disables remote models, messaging, browser automation, MCP and terminal access. Only numeric loopback model endpoints can be used. The model server itself can still contact the network. For full isolation, run trusted offline software with external networking disabled.
 
 Use Knowledge for note edits and deletions. The conversation view can delete individual text attachments or the entire thread. Project deletion also removes its tasks, notes and conversations. Saved answers may contain material copied from attachments or notes. Deletion does not erase provider records, messages, exports, backups, files on disk or filesystem recovery data. Review these separately.
+
+### Platform verification
+
+From the checkout run `node tests/platform.mjs` to check the native launcher, a relative path containing spaces, private login, origin checks, health and shutdown. An optional argument selects a separate extracted package. On Termux keep the workspace inside the app's private directory. For WSL2, run the Linux commands inside the distribution and verify localhost forwarding in the Windows browser. On iOS and iPadOS use the browser through an authenticated private tunnel. There is no bundled iOS runtime. On a VPS forward the same port over SSH, leave the server on loopback and protect the launch URL like a password. Never bind the service to a public interface.

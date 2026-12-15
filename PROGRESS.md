@@ -31,7 +31,6 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- F — R01 R02 R03 R04 R05 R06
 - G — R07 R09 R10 R11 R12 R13
 
 ## P03 — IMPLEMENTED
@@ -185,3 +184,14 @@ Requires P16 and P08. NOTX_LOCAL_ONLY=1 prevents remote provider calls, shell, b
 ## R08 — IMPLEMENTED
 
 Requires P07, P13 and P14. Project and conversation deletion prune drafts and attachment caches. UI explains retention limits. Four focused tests passed including on-disk removal and cross-project preservation. Next is R01.
+
+## Platform checks
+
+- R01 BLOCKED. Android Termux device unavailable. Added a portable platform check.
+- R02 TESTING. Windows launcher preserves the caller directory. Native checks pending.
+- R03 BLOCKED. Linux x64 Node 24.22.3 passed sh -n start.sh and node tests/platform.mjs. WSL2 unavailable.
+- R04 TESTING. Added launcher and shutdown checks on ARM and Intel CI. No native local macOS.
+- R05 BLOCKED. Added dynamic viewport and safe area support. Chromium widths do not verify Safari or physical iOS devices.
+- R06 BLOCKED. Documented SSH loopback deployment. Local origin, health and authentication checks passed. No independent VPS or SSH tunnel was tested.
+
+Next is R07. All platform claims require evidence from the current candidate.

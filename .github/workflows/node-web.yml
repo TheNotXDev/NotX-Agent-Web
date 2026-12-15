@@ -23,6 +23,7 @@ jobs:
       - run: npm ci --ignore-scripts --offline --no-audit
       - run: npm run doctor
       - run: npm test
+      - run: node tests/platform.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 8
