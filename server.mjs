@@ -7,6 +7,7 @@ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto'
 import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudget} from './engine.mjs'
 import {openStore} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
+import {mcpClient} from './mcp.mjs'
 import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
@@ -41,6 +42,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
   const local={
+    mcp:mcpClient(env,transport),
     patch:patchRoot?patchTools(patchRoot):null,
     code:codeRoot?codeIndex(codeRoot):null,
     files:filesRoot?fileTools(filesRoot):null,
@@ -60,7 +62,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const saved=store.read().local
   let config=fixed || (saved?fromLocal(saved):null)
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -132,7 +134,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,
           executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
@@ -279,6 +281,7 @@ export async function runCli() {
     }
     if(opts.check) {
       executionBudget(opts.env)
+      mcpClient(opts.env)
       if(opts.patchRoot)patchTools(opts.patchRoot)
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)

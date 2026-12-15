@@ -24,6 +24,7 @@
     "engine.mjs",
     "files.mjs",
     "code.mjs",
+    "mcp.mjs",
     "server.mjs",
     "store.mjs",
     "telegram.mjs",

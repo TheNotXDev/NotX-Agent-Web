@@ -120,3 +120,7 @@ Enable source changes separately with `--patch path/to/trusted/source`. Use a cl
 ### Local inference
 
 In Providers, select OpenAI compatible for llama.cpp or Ollama native for a local Ollama server. Enter the exact model name and port. Choose Answers only for smaller models that do not reliably follow tool instructions. The web interface probes loopback before saving. A successful probe only establishes that the endpoint answered. The optional live smoke test is `node tests/local-model.mjs openai 18766 smol` for an already-running server on that port with model alias smol. It uses temporary storage, answers only and a 256-token output cap.
+
+### Trusted MCP
+
+Set `NOTX_MCP_URL=http://127.0.0.1:9900/mcp` and `NOTX_MCP_TOOLS=echo,lookup` only for a trusted local server. Restart, review `/mcp list`, then review each call such as `/mcp echo {"text":"hello"}`. The client supports MCP 2025-06-18 Streamable HTTP JSON responses, first-page discovery and text results. It does not handle SSE-only servers or authentication. Tools may act outside the computer. Returned text is untrusted and stays in local history.

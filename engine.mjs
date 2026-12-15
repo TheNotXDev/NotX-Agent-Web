@@ -88,6 +88,7 @@ export const tools={
   shell: ['Run local command',null],
   list: ['List local text files',null],
   read: ['Read local text file',null],
+  mcp: ['Call trusted MCP server',null],
   patch: ['Review source changes',null],
   code: ['Search source code',null],
   edit: ['Review text replacement',null],
@@ -101,6 +102,7 @@ export const tools={
 const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
+  if(name==='mcp'){check(local?.mcp&&source==='web'&&direct,'Use /mcp locally with a trusted server.');return true}
   if(name==='patch'){check(local?.patch&&source==='web','Enable --patch locally.');return true}
   if(name==='code'){check(local?.code&&source==='web'&&direct,'Use /code locally with --code enabled.');return true}
   if(name==='shell')check(local?.shell && source==='web','Start with --terminal and request the command locally.')
@@ -237,7 +239,7 @@ export function mutate(s,a) {
       }
       if(a.approve!==true) return finish(r,'denied','Permission denied.')
       record(r,'Approved · '+name)
-      if (['shell','patch','code','list','read','create','edit'].includes(name)) {
+      if (['shell','mcp','patch','code','list','read','create','edit'].includes(name)) {
         check(r.source==='web' && !s.stopped)
         stepStatus(r,'queued')
         r.approved={name,input,direct,digest:r.pending.digest}
@@ -386,7 +388,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   return content
 }
 function localAction(goal,inspect=false) {
-  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
+  const cmd=goal.match(/^\/(calc|stats|brief|find|save|shell|mcp|patch|code|list|read|create|edit)\b\s*([\s\S]*)$/i)
   if(cmd) {
     const name=cmd[1].toLowerCase()
     return {name,input:name==='list'?'.':inspect?cmd[2]:clean(cmd[2])}
@@ -600,9 +602,9 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
       checkTime(r)
       if(r.approved) {
         const {name,input,direct}=r.approved
-        check(name==='shell'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
+        check(name==='shell'||name==='mcp'||name==='patch'||name==='code'||fileActions.has(name),'Local action disabled.')
         requiresApproval(name,r.source,direct,local)
-        const result=name==='patch'?local.patch.run(input,r.approved.digest):name==='code'?{ok:true,output:local.code.search(input)}:name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
+        const result=name==='mcp'?await local.mcp.run(input,signal):name==='patch'?local.patch.run(input,r.approved.digest):name==='code'?{ok:true,output:local.code.search(input)}:name==='shell'?await local.shell(input,signal):local.files.run(name,input,r.approved.digest)
         signal.throwIfAborted()
         return await store.change(current=>{
           const x=mustRun(current,id)
@@ -661,7 +663,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         if(action.plan?.length) {
           x.plan=action.plan
           for(const item of action.plan)record(x,'Proposed · '+item)
-        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','patch','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
+        } else if(!x.plan)x.plan=[tools[name][0],...(['shell','mcp','patch','code','list','read','create','edit','save','find'].includes(name)?['Request permission']:[]),'Check result']
         beginStep(x,tools[name][0])
         record(x,tools[name][0])
         if(name==='edit')check(action.direct,'Only explicit /edit requests can replace files.')
