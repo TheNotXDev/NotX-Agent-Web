@@ -110,3 +110,7 @@ For a smaller install, download the NotX-Web artifact from a successful Local No
 Named file questions such as “What is the codeword in the file notes.txt?” can propose a local read before contacting the configured model. Approve the file first, then review what the model should see. The app accepts single JSON tool requests, including fenced JSON. Review the actual tool and target in every approval prompt. A model may select the wrong operation.
 
 If the configured model endpoint, model name or tool folders change across a restart, NotX interrupts pending scheduled work for manual review. Check Runs before rescheduling.
+
+### Local source search
+
+Enable read-only indexing with `node server.mjs --code path/to/trusted/source`. Submit `/code myFunction` and approve the scan. The lexical search marks likely declarations and imports. It handles common JS/TS, Python, Go, Rust, Java, CSS and HTML files. It uses a bounded Node scan so Git, ripgrep and Ctags are optional. It does not resolve symbols like a language server. Only use a trusted tree with no concurrent writers. Hidden and common generated directories are skipped. Results may include secrets and persist in local run history. The index cache stays in memory.

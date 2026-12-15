@@ -23,6 +23,7 @@
     "bin/notx-web.mjs",
     "engine.mjs",
     "files.mjs",
+    "code.mjs",
     "server.mjs",
     "store.mjs",
     "telegram.mjs",

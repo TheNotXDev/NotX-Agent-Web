@@ -777,3 +777,27 @@ test('local edit binds two approvals to a snapshot and preserves a recovery copy
   assert.equal(readFileSync(file,'utf8'),'updated')
   assert.equal(readFileSync(join(filesRoot,done.answer.split('backup: ')[1]),'utf8'),'external')
 })
+
+test('local code index refreshes changed sources and omits hidden and vendor trees',async t=>{
+  const {mkdirSync,writeFileSync}=await import('node:fs')
+  const codeRoot=temp(t)
+  for(const dir of ['src','.private','node_modules']){
+    mkdirSync(join(codeRoot,dir))
+    writeFileSync(join(codeRoot,dir,'a.js'),"import thing from 'widget'\nexport function widget(){}")
+  }
+  const c=await client(t,{codeRoot})
+  async function search(){
+    const id=await c.action({type:'run',goal:'/code widget'})
+    const r=await c.until(id,'approval')
+    await c.action({type:'decision',id,request:r.pending.id,approve:true})
+    return (await c.until(id,'completed')).answer
+  }
+  const first=await search()
+  assert.match(first,/1 file · 1 refreshed/)
+  assert.match(first,/\[symbol\]/)
+  assert.match(first,/\[dependency\]/)
+  assert(!first.includes('.private')&&!first.includes('node_modules'))
+  assert.match(await search(),/0 refreshed/)
+  writeFileSync(join(codeRoot,'src','a.js'),'export const changed=true')
+  assert.match(await search(),/No matches/)
+})

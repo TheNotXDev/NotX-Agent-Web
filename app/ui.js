@@ -95,6 +95,7 @@ const toolHelp={
   find:'Enter a search term after /find.',
   list:'List supported files in the selected folder.',
   read:'Example: /read checklist.md',
+  code:'Search declarations, imports and source lines with /code query.',
   edit:'Use /edit filename.md, then a new line and the full replacement. Review before writing.',
   create:'Use /create checklist.md, then a new line with the file contents. Use Shift+Enter on desktop.',
   shell:'Enter a single command for review. It runs with your account permissions.'
@@ -116,6 +117,7 @@ function approvalCard(r) {
     save:'Save this note to the project?',
     list:'List text files in '+escapeHTML(state.filesRoot)+'?',
     read:'Read the file in '+escapeHTML(state.filesRoot)+'?',
+    code:'Index and search supported source files under '+escapeHTML(state.codeRoot)+' locally?',
     edit:r.pending.digest?'Replace the file and keep a private backup in the folder?':'Read the current file for a local comparison? This step makes no changes.',
     create:'Create this file in '+escapeHTML(state.filesRoot)+'? Existing files will not be overwritten.',
     find:r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send these matching notes to your Telegram chat?':
@@ -178,7 +180,7 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   $('model').textContent=state.model||'Local tools'
-  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
+  $('picker').innerHTML=['calc','brief','stats','save','find',...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
     after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')

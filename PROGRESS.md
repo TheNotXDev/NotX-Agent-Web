@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- B — N05 N06 N17 N07 N08 N18
+- B — N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
@@ -77,3 +77,7 @@ Requires P15 and P16. Terminal now returns exit and signal metadata, marks trunc
 ## P05 — IMPLEMENTED
 
 Requires P16. The explicit web /edit command previews before and after content, binds replacement to a reviewed digest and saves a private .bak copy. Only use trusted directories. Concurrent writers are unsupported. npm test passed 47/47. Chromium timed out before approval at 390 px. Instrumented rerun and the stronger suite asserting submission both passed five widths. Intermittent timeout remains under observation. Next is N05.
+
+## N05 — IMPLEMENTED
+
+Requires P05. Evaluated Git and ripgrep availability. Ctags was absent. A dependency-free bounded lexical scan works on non-Git folders, caches by file identity and marks probable symbols and imports. npm test passed 48/48 and focused indexing retest passed after adding line limits. Next is N06.
