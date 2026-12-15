@@ -729,3 +729,23 @@ test('stop and immediate resume cannot revive a late connection or scheduled tas
   assert.equal((await c.state()).telegramMode,'off')
   await c.until(id,'cancelled')
 })
+
+test('terminal reports real exit status and excludes unrelated parent environment',async t=>{
+  const folder=temp(t)
+  const before=process.env.NOT_FOR_CHILD_FIXTURE
+  process.env.NOT_FOR_CHILD_FIXTURE='private-fixture'
+  try {
+    const result=await terminal('node -e "console.log(process.env.NOT_FOR_CHILD_FIXTURE); process.exitCode=7"',folder,new AbortController().signal)
+    assert.equal(result.ok,false)
+    assert.equal(result.code,7)
+    assert.match(result.output,/Exit 7\nundefined/)
+    assert(!result.output.includes('private-fixture'))
+  } finally {
+    if(before===undefined)delete process.env.NOT_FOR_CHILD_FIXTURE
+    else process.env.NOT_FOR_CHILD_FIXTURE=before
+  }
+  const verbose=await terminal('node -e "console.log(1, String(9).repeat(14000))"',folder,new AbortController().signal)
+  assert.equal(verbose.code,0)
+  assert.match(verbose.output,/\[truncated\]$/)
+  assert(verbose.output.length<=12000)
+})

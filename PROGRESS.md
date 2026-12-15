@@ -31,7 +31,7 @@ Push native Obscura 152742648498 passed. All four workflows completed successful
 
 P01 VERIFIED_COMPLETE per prior checkpoint. Remaining work in dependency order (TODO)
 
-- B — P04 P05 N05 N06 N17 N07 N08 N18
+- B — P05 N05 N06 N17 N07 N08 N18
 - C — P08 P09 N03 N04 N09 N10 N11
 - D — P11 P12 P13 N12 N13 N16 P10 N14 N15
 - E — P14 P17 P18 N19 N20 R08
@@ -69,3 +69,7 @@ Centralized local tool permission checks, added response headers and a 10-failur
 ## P15 — IMPLEMENTED
 
 Requires P16. Stopping aborts pending connection checks and pauses Telegram polling. Added a late verification regression covering immediate resume and scheduled work. npm test passed 45/45. Existing outbound messages cannot be recalled. Next is P04.
+
+## P04 — IMPLEMENTED
+
+Requires P15 and P16. Terminal now returns exit and signal metadata, marks truncated output, separates stream decoding and limits inherited variables. Commands still run as the user outside a sandbox. npm test passed 46/46 on Linux. Native checks pending. Next is P05.
