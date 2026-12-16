@@ -1395,3 +1395,109 @@ test('writer recovery refuses concurrent recovery and malformed lock owners',t=>
     assert(!existsSync(lock+'.recovery'))
   })
 })
+
+test('stop invalidates in-flight Telegram polling across immediate resume',async t=>{
+  let release,started
+  const ready=new Promise(resolve=>{started=resolve})
+  const c=await client(t,{env:{TELEGRAM_OWNER_ID:'42',TELEGRAM_BOT_TOKEN:'1:fixture'},transport:async(_,opts)=>{
+    started(opts.signal)
+    return new Promise(resolve=>{release=resolve})
+  }})
+  const signal=await ready
+  await c.action({type:'stop'})
+  await c.action({type:'resume'})
+  release(Response.json({ok:true,result:[{update_id:8,message:{chat:{type:'private',id:42},from:{id:42},text:'/save stale'}}]}))
+  await wait(40)
+  assert(signal.aborted)
+  assert.equal((await c.state()).runs.length,0)
+})
+
+test('oversized Telegram verification never activates a session',async t=>{
+  const c=await client(t,{transport:async()=>Response.json({ok:true,result:{id:18,is_bot:true},padding:'x'.repeat(512001)})})
+  const res=await c.post('/action',{type:'connectTelegram',owner:'42',token:'18:fake-token-for-tests'})
+  assert.equal(res.status,502)
+  assert.equal((await c.state()).telegramMode,'off')
+})
+
+test('provider truncation and filtering fail closed and stream terminators are final',async()=>{
+  const {complete}=await import('../engine.mjs')
+  const run=(adapter,response,stream=false)=>complete({adapter,stream},[],AbortSignal.timeout(2000),async()=>response)
+  await assert.rejects(run('ollama',Response.json({done:true,done_reason:'length',message:{content:'partial'}})),/Incomplete/)
+  await assert.rejects(run('openai',Response.json({choices:[{finish_reason:'content_filter',message:{content:'partial'}}]})),/Incomplete/)
+  const delta=content=>'data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n'
+  assert.equal(await run('openai',new Response(delta('ok')+'data: [DONE]\n'+delta('extra'),{headers:{'Content-Type':'text/event-stream'}}),true),'ok')
+})
+
+test('batch failure restores earlier bytes but preserves subsequent independent edits',async t=>{
+  const {default:fs}=await import('node:fs')
+  const {patchTools}=await import('../files.mjs')
+  const folder=temp(t),patch=patchTools(folder)
+  const input=JSON.stringify(['a.js','b.js'].map(file=>({file,find:'one',replace:'two'})))
+  const rename=fs.renameSync
+  let changed=false
+  t.mock.method(fs,'renameSync',(src,dst)=>{
+    if(dst===join(folder,'b.js')){
+      if(changed)fs.writeFileSync(join(folder,'a.js'),'independent')
+      throw Error('controlled write failure')
+    }
+    return rename(src,dst)
+  })
+  for(changed of [false,true]){
+    for(const file of ['a.js','b.js'])fs.writeFileSync(join(folder,file),'one\r\n')
+    const result=patch.run(input,patch.run(input).output.digest)
+    assert(!result.ok)
+    assert.match(result.output,changed?/Manual recovery required for a.js/:/Restored a.js/)
+    assert.equal(readFileSync(join(folder,'a.js'),'utf8'),changed?'independent':'one\r\n')
+    assert.equal(readFileSync(join(folder,'b.js'),'utf8'),'one\r\n')
+  }
+})
+
+test('cancelling delegation aborts the active request and prevents later subtasks',async t=>{
+  let calls=0,started,resolveLate
+  const ready=new Promise(resolve=>{started=resolve})
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    calls++
+    started(opts.signal)
+    return new Promise(resolve=>{resolveLate=resolve})
+  }})
+  const id=await c.action({type:'run',goal:'/delegate first\nsecond\nthird'})
+  const signal=await ready
+  await c.action({type:'cancel',id})
+  assert(signal.aborted)
+  resolveLate(reply('late'))
+  await wait(50)
+  assert.equal(calls,1)
+  assert.equal((await c.until(id,'cancelled')).usage.modelCalls,1)
+})
+
+test('literal one-word replies are isolated from tools and reject extra text',async t=>{
+  const inputs=[]
+  const c=await client(t,{env,transport:async(_,opts)=>{
+    const {messages}=JSON.parse(opts.body)
+    inputs.push(messages)
+    return reply(inputs.length===1?'नमस्ते':'{"name":"save","input":"bad"}')
+  }})
+  await c.until(await c.action({type:'run',goal:'केवल एक शब्द लिखें: नमस्ते'}),'completed')
+  await c.until(await c.action({type:'run',goal:'Reply with only the word Hello.'}),'failed')
+  assert.deepEqual(inputs.map(messages=>messages[1].content),['नमस्ते','Hello'])
+  assert.equal((await c.state()).notes.length,0)
+})
+
+test('an explicitly requested calculator call cannot be replaced by a claim or another tool',async t=>{
+  for(const answer of ['42','{"name":"save","input":"42"}']){
+    const c=await client(t,{env,transport:async()=>reply(answer)})
+    const r=await c.until(await c.action({type:'run',goal:'Use the calc tool for 6*7'}),'failed')
+    assert.equal(r.usage.tools,0)
+  }
+})
+
+test('numeric calculator confirmation rejects a contradictory final response',async t=>{
+  for(const value of ['42','43']){
+    let n=0
+    const c=await client(t,{env,transport:async()=>reply(n++?value:'{"name":"calc","input":"6*7"}')})
+    const id=await c.action({type:'run',goal:'Use the calculator to multiply 6 by 7 and return only the numeric result'})
+    const r=await c.until(id,value==='42'?'completed':'failed')
+    assert.equal(r.usage.tools,1)
+    if(value==='43')assert.match(r.answer,/did not match/)
+  }
+})

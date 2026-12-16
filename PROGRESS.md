@@ -1,5 +1,7 @@
 # NotX Agent Web progress
 
+**Current status** — [Current package acceptance](#current-package-acceptance). All earlier sections record historical checkpoints.
+
 TheNotXDev/NotX-Agent-Web · build/node-web-agent · PR #4, unmerged
 
 ## P02 — VERIFIED_COMPLETE
@@ -261,3 +263,69 @@ N09 verified for the documented loopback JSON profile via Python MCP SDK 1.29.0 
 R09 remains primary. The counts distinguish package evidence from release certification. Live delivery, stronger model evaluation, device checks and release-level review remain open. Verify each new head separately in Actions.
 
 Local release candidate checks passed on Linux x64 Node 24.22.3. Offline install, 80 Node tests with zero skips, 30 Python tests, static, protected workspace, doctor, launcher, native install, benchmark, package and five Chromium widths including touch and rotation. npm audit reported zero production advisories. Inspected the 23 package paths. Regular and streaming SmolLM2 returned 82 and 62 tokens despite the one-word request. This remains transport evidence only.
+
+## Current package acceptance
+
+Release verification is BLOCKED. This table supersedes earlier package counts. The previous implementation milestone was 46/51 (90.20%). All packages have some implementation or acceptance work. Verification is 30/51 for the documented scope, with 13 implemented and eight blocked. Four live integration gates are now explicitly blocked alongside the four environment gates. R09 covers the internal review. External certification is neither implied nor required for that internal status.
+
+Baseline d7abe0608ace15f0704348f8105bc0419b6b58e9 was rechecked at 32/32 via 49724543720, 49724543829, 49724550573 and 49724550599. Final-head evidence belongs to the corresponding commit's four Actions runs. Do not transfer baseline results.
+
+Linux x64, Node 24.22.3. The isolated device command passed nine focused tests on this host. Chromium tested five widths including real text download and simulated picker verification and cancellation. An initial picker fixture invoked cancellation at setup. Corrected the test and reran the full distribution. A controlled failure on the second patch verified reverse recovery without overwriting intervening edits.
+
+Live evaluation used llama.cpp on loopback, Qwen2.5-1.5B-Instruct Q4_K_M, SHA-256 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e, temperature zero and seed 42. Initial model failures led to scoped prompt and verification changes. Final source evaluation passed exact English and Hindi words, plan and calculator dependency, recovery from a failed calculation, and active cancellation. Regular and streaming requests both returned five characters. Separate free-form style samples had weak Hindi relevance and inconsistent humor. A small fixed suite is not general intelligence evidence.
+
+| Package | Status | Acceptance evidence or remaining gap |
+| --- | --- | --- |
+| P01 | VERIFIED_COMPLETE | Both event matrices plus native and distribution dependencies. |
+| P02 | VERIFIED_COMPLETE | Monotonic time, bounded retries, stalled responses, stop and slot recovery. |
+| P03 | IMPLEMENTED | Structured steps, revisions and dependencies pass fixtures. Real model recovery remains model-dependent. |
+| P04 | VERIFIED_COMPLETE | Approval, denial, timeout, output cap, exit reporting and child cancellation on native runners. No OS sandbox. |
+| P05 | VERIFIED_COMPLETE | Trusted text folders, containment, preview and digest, exclusive creation and verified backups. |
+| P06 | VERIFIED_COMPLETE | Thread, provider and project filters, constraint compaction and bounded history tests. |
+| P07 | VERIFIED_COMPLETE | Scoped consent, edit, persistence and deletion tested through API and browser. |
+| P08 | IMPLEMENTED | Both adapters and probe fixtures. Automatic provider capability discovery remains limited. |
+| P09 | IMPLEMENTED | Real llama.cpp local inference. Ollama coverage uses a fixture and lacks live capability verification. |
+| P10 | BLOCKED | Missing authorized Telegram test bot and consenting owner. Owner filtering, rate limits, stop and polling tested locally. |
+| P11 | VERIFIED_COMPLETE | Persistent bounded series, DST handling, one successor, restart and cancellation. |
+| P12 | VERIFIED_COMPLETE | Project-scoped tasks, dependencies, transitions and history. Workspace association is logical within a profile. |
+| P13 | VERIFIED_COMPLETE | UTF-8 upload validation, local analysis, destination review, isolation and deletion. |
+| P14 | VERIFIED_COMPLETE | Migration, checksum, atomic writes, lock recovery and profile isolation. |
+| P15 | VERIFIED_COMPLETE | Stop latch, scheduled cancellation, stale model, bot and delegation replies. External effects cannot be recalled. |
+| P16 | VERIFIED_COMPLETE | Internal permission, origin, credential and least privilege checks within documented trust assumptions. |
+| P17 | VERIFIED_COMPLETE | Versioned encrypted backup, authentication failure, connection exclusion, stopped restore and overwrite refusal. |
+| P18 | IMPLEMENTED | Dashboard functions covered across five widths. Full interactive provider and live integration flows outstanding. |
+| N01 | IMPLEMENTED | Direct local routing and multilingual complexity cues tested. No general strategy evaluator. |
+| N02 | IMPLEMENTED | Tone controls, safety overrides and prompt isolation. Broader bilingual style consistency unverified. |
+| N03 | VERIFIED_COMPLETE | Streaming progress, reconnect, premature cutoff, filtering, cancellation and real loopback stream. |
+| N04 | VERIFIED_COMPLETE | Missing model guidance, local probe and single-use destination-bound resume. |
+| N05 | VERIFIED_COMPLETE | Bounded lexical indexing, change detection, dependencies and symbols. No semantic resolution. |
+| N06 | IMPLEMENTED | Two-file approval, regression repair, rollback and conflict preservation. Autonomous test generation and diagnosis remain limited. |
+| N07 | VERIFIED_COMPLETE | Budgeted history, deduplication, compact observations, retries and provider-reported cached input. |
+| N08 | VERIFIED_COMPLETE | Per-run counters, partial metering, latency and labeled price estimates. |
+| N09 | VERIFIED_COMPLETE | Allowlisted loopback JSON MCP profile, SDK echo, size and cursor limits. |
+| N10 | VERIFIED_COMPLETE | Schema 1 local templates only. Metadata, installation, compatibility, removal and fixed tool permissions. |
+| N11 | IMPLEMENTED | Sequential isolated subtasks, budgets and cancellation verified. Semantic answer verification remains open. |
+| N12 | VERIFIED_COMPLETE | Pinned Obscura approval, real snapshot and test field read-back, isolated output and controlled cancellation. |
+| N13 | IMPLEMENTED | Actual text download and simulated save, verification and cancellation. Native picker and clipboard need interactive validation. |
+| N14 | BLOCKED | Missing authorized Discord test channel and bot. Outbound fixture only, inbound commands unsupported. |
+| N15 | BLOCKED | Missing authorized WhatsApp Business test account and consenting recipient. Acceptance receipt fixture only. |
+| N16 | BLOCKED | Missing scoped live app test configuration and authorized write target. Repository-pinned read and comment fixtures only. |
+| N17 | IMPLEMENTED | Detects some unsupported claims using exit and file evidence. No general proof of goal completion. |
+| N18 | VERIFIED_COMPLETE | Durable interruption, expired decisions, destination checks and no automatic side-effect replay. |
+| N19 | IMPLEMENTED | Browser onboarding, profile setup and provider probes tested separately. Complete guided setup still needs operator validation. |
+| N20 | VERIFIED_COMPLETE | Local-only mode disables shell and external adapters and enforces loopback provider routing. Provider networking is outside the app. |
+| R01 | BLOCKED | Missing actual Android Termux. Device script passed on desktop Linux only. |
+| R02 | VERIFIED_COMPLETE | Native Windows installation, paths, cancellation, backups, launcher, login and shutdown. |
+| R03 | BLOCKED | Linux checks passed. Missing WSL2 and Windows browser forwarding test. |
+| R04 | VERIFIED_COMPLETE | Native Intel Node 24 and ARM Node 22/24 checks with launcher, storage, shutdown and Obscura. |
+| R05 | BLOCKED | Chromium touch and rotation passed. Missing physical iPhone and iPad Safari with VoiceOver and software keyboard. |
+| R06 | BLOCKED | Loopback checks passed. Missing authorized private VPS and client SSH tunnel. |
+| R07 | VERIFIED_COMPLETE | Startup, RSS, median, tail, state size and six-call workload measured. Previous queue optimization retained. |
+| R08 | VERIFIED_COMPLETE | Run, project, memory and attachment removal, disk checks and retention warnings. |
+| R09 | VERIFIED_COMPLETE | Internal defensive review and regression retest within authorized scope. No external certification. |
+| R10 | IMPLEMENTED | Installed browser and API flows passed separately. Live integrated service workflows outstanding. |
+| R11 | VERIFIED_COMPLETE | Standalone setup, platform limits, device reproduction, security, recovery and troubleshooting documented. |
+| R12 | VERIFIED_COMPLETE | Offline package creation, contents inspection, isolated install and native startup. No publication. |
+| R13 | IMPLEMENTED | Responsive, reduced motion, keyboard and touch tests passed. Physical accessibility and animation profiling incomplete. |
+
+Local regression passed 88/88 Node and 30/30 Python tests, no skips, doctor, static and protected checks, offline install, native package, launcher, shutdown, and five packaged Chromium widths. Production audit returned zero advisories. Synthetic benchmark sample on this host measured 12 ms startup, 10.4 ms local median, 183 ms for six 40 ms fixture calls and 67.4 MiB RSS. See docs/RELEASE_REVIEW.md for residual risks and manual acceptance steps.

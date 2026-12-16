@@ -55,7 +55,7 @@ Optional per-profile settings in `.env` (restart after changes):
 | `NOTX_MAX_MODEL_CALLS` | tool limit + 1 + retry limit | 1–36 |
 | `NOTX_MAX_ACTIVE_MS` | 120000 | 1000–600000 |
 
-Retries apply only to transient HTTP inference responses (429, 502, 503, 504) with bounded backoff and retry budget. Longer provider retry requests stop the run rather than ignoring the provider. Retried requests may be billable. Tool side effects are never automatically retried; existing approval and review requirements still apply. On exhaustion NotX stops the run with a specific error. Cancellation cannot undo completed side effects or guarantee that a remote provider stops processing or billing an already dispatched request. Interrupted runs are not automatically resumed. Model-token and cost accounting are separate future work.
+Retries apply only to transient HTTP inference responses (429, 502, 503, 504) with bounded backoff and retry budget. Longer provider retry requests stop the run rather than ignoring the provider. Retried requests may be billable. Tool side effects are never automatically retried; existing approval and review requirements still apply. On exhaustion NotX stops the run with a specific error. Cancellation cannot undo completed side effects or guarantee that a remote provider stops processing or billing an already dispatched request. Interrupted runs are not automatically resumed. Token counts depend on provider usage data. Check billing with the provider.
 
 ## Optional text files
 
@@ -115,7 +115,7 @@ If the configured model endpoint, model name or tool folders change across a res
 
 Enable read-only indexing with `node server.mjs --code path/to/trusted/source`. Submit `/code myFunction` and approve the scan. The lexical search marks likely declarations and imports. It handles common JS/TS, Python, Go, Rust, Java, CSS and HTML files. It uses a bounded Node scan so Git, ripgrep and Ctags are optional. It does not resolve symbols like a language server. Only use a trusted tree with no concurrent writers. Hidden and common generated directories are skipped. Results may include secrets and persist in local run history. The index cache stays in memory.
 
-Enable source changes separately with `--patch path/to/trusted/source`. Use a clean, backed-up working tree. For example, enter `/patch [{"file":"math.js","find":"return x+1","replace":"return x+2"}]`. You or a model can propose one exact replacement per existing top-level source file, up to six files. Approve reading, inspect the diff and approve writing separately. Each replacement saves a private backup. If a later write fails, inspect the reported results and restore earlier changes as needed. Test changes separately with an explicitly approved command. Generated code can be unsafe to run.
+Enable source changes separately with `--patch path/to/trusted/source`. Use a clean, backed-up working tree. For example, enter `/patch [{"file":"math.js","find":"return x+1","replace":"return x+2"}]`. You or a model can propose one exact replacement per existing top-level source file, up to six files. Approve reading, inspect the diff and approve writing separately. Each replacement saves a private backup. If a later write fails, NotX attempts to restore earlier file contents in reverse order only while their digests still match the patch. Inspect the failed file and any manual recovery notices. A crash can leave partial changes. Permissions may remain more restrictive after recovery. Test changes separately with an explicitly approved command. Generated code can be unsafe to run.
 
 ### Local inference
 
@@ -163,3 +163,9 @@ From the checkout run `node tests/platform.mjs` to check the native launcher, a 
 - If a model times out or produces malformed actions, check its protocol and context window, reduce history, or choose Answers only. Review all proposed changes manually. Never use a model statement as sole proof of success.
 - If a command cannot find a tool, check that it is on the inherited PATH. Terminal children receive a limited environment. Projects share the selected working directory and OS permissions.
 - A successful doctor check verifies assets and configuration, not live connectivity. See docs/RELEASE_REVIEW.md for verification limits.
+
+### Acceptance checks from the source checkout
+
+Run `sh tests/device.sh` in private storage on Termux or a WSL2 Linux filesystem. It installs offline, runs the launcher and installed package, and checks temporary workspaces, permissions, backup, cancellation and restart. Complete the browser steps in [the review register](docs/RELEASE_REVIEW.md) on the actual target. Desktop Linux alone cannot certify these environments.
+
+With a trusted OpenAI-compatible local server already listening, run `node tests/model-acceptance.mjs 18766 notx-eval` using its port and model name. This opt-in evaluation uses isolated workspace data and literal loopback, with no terminal or file access. It evaluates exact English and Hindi responses, structured calculation, recovery and cancellation. A failed check exits nonzero. An HTTP response alone does not count as correct behavior.

@@ -438,7 +438,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   let json='',received=0,contentText='',finished=false,usage
   function line(raw) {
     raw=raw.trim()
-    if(!raw||raw.startsWith(':')||raw.startsWith('event:'))return
+    if(finished||!raw||raw.startsWith(':')||raw.startsWith('event:'))return
     const data=raw.replace(/^data:\s*/,'')
     if(data==='[DONE]'){finished=true;return}
     const chunk=JSON.parse(data)
@@ -479,7 +479,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   }
   const payload=JSON.parse(json+decoder.decode())
   const ollama=config.adapter==='ollama'
-  check(!payload.error&&payload.done!==false&&payload.choices?.[0]?.finish_reason!=='length','Incomplete provider response.',502)
+  check(!payload.error&&payload.done!==false&&payload.done_reason!=='length'&&!['length','content_filter'].includes(payload.choices?.[0]?.finish_reason),'Incomplete provider response.',502)
   const value=ollama?payload.message?.content:payload.choices?.[0]?.message?.content
   measure?.(ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
   const content=clean(value,12000)
@@ -595,6 +595,15 @@ async function choose(s,r,config,requestModel) {
       return {name:'read',input,plan:['Read '+input,'Review text before sharing','Answer from the reviewed text']}
     }
   }
+  // A literal one-word response has no need for workspace capabilities or history.
+  const literal=r.goal.match(/^(?:reply with (?:just|only) (?:the )?word|output only the word|केवल एक शब्द लिखें)[:：]?\s+([\p{L}\p{M}\p{N}_-]+)[.।]?$/iu)
+  if(literal){
+    const answer=await requestModel([{role:'system',content:'Copy the supplied word exactly. No punctuation, quotes, explanation, formatting or tools.'},
+      {role:'user',content:literal[1]}])
+    check(answer===literal[1],'The model did not return the exact requested word.',502)
+    return {answer}
+  }
+  const requireCalc=/^(?:please )?(?:first )?use (?:the )?calc(?:ulator)?(?: tool)?\b/i.test(r.goal)
   const history=conversationHistory(s,r,config)
   let rules=instruction+voice(s.style,r)+' Remaining tool actions: '+(r.budget.maxTools-r.usage.tools)+'. If the budget is exhausted, report what is incomplete rather than inventing work.'
   rules+=r.strategy==='multi-step'
@@ -606,6 +615,14 @@ async function choose(s,r,config,requestModel) {
     if(config.files) rules+=' Available: list (input "."), read (open one local filename), create (filename, newline, content). Only plain txt, csv, json and md files in the chosen folder. Never overwrite.'
     if(config.shell||config.files) rules+=' These actions require approval and you can only see the results if the user shares them.'
   }
+  if(requireCalc&&!r.context.length){
+    check(!config.answerOnly,'This model is configured for answers only.')
+    rules='Request the calculator now. Output only one JSON object with keys "plan" (two short action titles), "name" (the string "calc") and "input" (the arithmetic expression with + - * / and parentheses). No markdown or answer yet. Never request credentials.'
+  }
+  const last=r.context.at(-1)
+  const numericOnly=requireCalc&&last?.name==='calc'&&!last.output.startsWith('Tool error:')&&
+    /(?:return|reply with|output) (?:just|only) (?:the )?(?:final )?(?:numeric )?result\b/i.test(r.goal)
+  if(numericOnly)rules='Return the calculator result as a number only. Do not include words, markup, JSON or punctuation around it. Never request credentials.'
   if(config.answerOnly)rules='Answer concisely. You have no tools. Never claim to perform actions.'+(s.style?voice(s.style,r):'')
   const messages=[{role:'system',content:rules}]
   for(const item of history) messages.push({role:'user',content:item.goal},{role:'assistant',content:item.answer.slice(0,3000)})
@@ -615,6 +632,10 @@ async function choose(s,r,config,requestModel) {
   messages.push(...observations)
   check(!r.context.length||observations.length,'Tool context limit too small. Increase NOTX_TOOL_CHARS.')
   const answer=await requestModel(messages)
+  if(numericOnly){
+    check(answer===last.output,'The model answer did not match the calculator result.')
+    return {answer}
+  }
   if(config.answerOnly)return {answer}
   const candidate=answer.match(/^```(?:json)?\s*([\s\S]+?)\s*```$/i)?.[1]||answer
   if(candidate.startsWith('{')) {
@@ -625,10 +646,12 @@ async function choose(s,r,config,requestModel) {
     if(parsed&&Object.hasOwn(parsed,'name')&&(Object.hasOwn(parsed,'input')||Object.hasOwn(tools,parsed.name))) {
       check(Object.keys(parsed).every(k=>['name','input','plan'].includes(k)),'Unexpected fields in model tool request.')
       check(Object.hasOwn(tools,parsed.name) && typeof parsed.name==='string','Model requested an unavailable tool.')
+      if(requireCalc&&!r.context.length)check(parsed.name==='calc','Expected a calculator request.')
       const plan=Array.isArray(parsed.plan)?parsed.plan.slice(0,5).filter(line=>typeof line==='string'&&line.trim()).map(line=>line.slice(0,150)):[]
       return {name:parsed.name,input:clean(parsed.input),plan}
     }
   }
+  check(!requireCalc||r.context.some(step=>step.name==='calc'&&!step.output.startsWith('Tool error:')),'The model did not complete the requested calculation.')
   return {answer}
 }
 // Retry only transient HTTP inference failures. Never replay an executed tool.

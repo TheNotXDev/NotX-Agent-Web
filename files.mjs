@@ -123,16 +123,26 @@ export function patchTools(directory) {
       check(at>=0&&at===text.lastIndexOf(find),'Expected exactly one match in '+file+'.')
       const next=text.slice(0,at)+replace+text.slice(at+find.length)
       check(next.trim()&&!next.includes('\0')&&next.length<=12000&&Buffer.byteLength(next)<=max,'Invalid replacement in '+file+'.')
-      return {file,digest,next,preview:'--- '+file+'\n-'+find.replaceAll('\n','\n-')+'\n+'+replace.replaceAll('\n','\n+')}
+      return {file,digest,next,original:text,preview:'--- '+file+'\n-'+find.replaceAll('\n','\n-')+'\n+'+replace.replaceAll('\n','\n+')}
     })
     const digest=createHash('sha256').update(JSON.stringify(edits)).digest('hex')
     if(!expected)return {ok:true,output:{digest,before:edits.map(e=>e.preview).join('\n')}}
     check(expected===digest,'Source changed. Preview again.')
-    const results=[]
+    const results=[],written=[]
     for(const edit of edits){
       const result=files.run('edit',edit.file+'\n'+edit.next,edit.digest)
       results.push(result.output)
-      if(!result.ok)return {ok:false,output:'Stopped. Review earlier replacements and backups.\n'+results.join('\n')}
+      if(!result.ok){
+        results.push('Write failed for '+edit.file+'. Check that file and its backups.')
+        for(const prior of written.reverse()){
+          // Restore only bytes installed by this batch. A newer edit belongs to its author.
+          const installed=createHash('sha256').update(prior.next).digest('hex')
+          const recovery=files.run('edit',prior.file+'\n'+prior.original,installed)
+          results.push((recovery.ok?'Restored ':'Manual recovery required for ')+prior.file+' · '+recovery.output)
+        }
+        return {ok:false,output:'Patch failed. Inspect the recovery report.\n'+results.join('\n')}
+      }
+      written.push(edit)
     }
     return {ok:true,output:results.join('\n')+'\nVerify with the project test command. Tests have not run.'}
   }

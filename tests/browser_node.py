@@ -14,6 +14,18 @@ def exercise(browser, url, width):
         has_touch=width < 800,
         reduced_motion="reduce",
     )
+    if width == 320:
+        context.add_init_script("window.showSaveFilePicker = undefined")
+    if width == 1440:
+        context.add_init_script("""window.showSaveFilePicker = async () => ({
+          name: 'fixture.txt',
+          createWritable: async () => ({
+            write: async text => {window.stagedText=text},
+            close: async () => {window.savedText=window.stagedText},
+            abort: async () => {window.stagedText=null}
+          }),
+          getFile: async () => new File([window.savedText], 'fixture.txt')
+        })""")
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -81,6 +93,17 @@ def exercise(browser, url, width):
     send("/calc 12 * (3 + 2)")
     expect(page.get_by_text("60", exact=True)).to_be_visible()
     expect(page.locator("details[data-run^=steps-] summary")).to_have_text("Execution · revision 1 · completed")
+    if width == 320:
+        with page.expect_download() as download:
+            page.get_by_role("button", name="Save as text").tap()
+        assert download.value.path().read_text() == "60"
+    if width == 1440:
+        page.get_by_role("button", name="Save on device").click()
+        expect(page.locator("#toast")).to_have_text("Text saved and verified.")
+        assert page.evaluate("window.savedText") == "60"
+        page.evaluate("() => {window.showSaveFilePicker=async()=>{throw new DOMException('cancel','AbortError')}}")
+        page.get_by_role("button", name="Save on device").click()
+        expect(page.locator("#toast")).to_have_text("Save cancelled.")
     send("/save Note <img src=x> " + str(width))
     expect(page.locator("details[data-run^=steps-] summary").last).to_have_text("Execution · revision 1 · approval")
     page.get_by_role("button", name="Approve once").click()

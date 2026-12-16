@@ -47,3 +47,21 @@ The browser verifies the expected URL and snapshot text. A page controls its own
 - **R03** Repeat the Linux workflow inside WSL2 on the Linux filesystem. Run npm test and npm run test:native, check Windows browser loopback access, cancellation and a local model response. Record the WSL and Node versions.
 - **R05** On both iPhone and iPad use Safari over an authorized private loopback tunnel. Test login, rotation, software keyboard, touch approvals, cancellation, VoiceOver focus, reduced motion and reconnection. The device is a browser client.
 - **R06** On a private VPS as a non-root user run npm ci --offline --ignore-scripts and node server.mjs --port 8787. Confirm with ss -ltn that the listener is limited to 127.0.0.1. On the client use ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 user@host. Open the private link, check login isolation in a second browser profile and workspace separation with a named profile. Stop the process, confirm the port closes and close the tunnel. Never open an inbound application port.
+
+## Internal security and reliability review
+
+| Severity | Evidence | Remediation and retest |
+| --- | --- | --- |
+| High | A late Telegram poll could reach a resumed queue after emergency stop. | Abort active polling and sending on stop. The delayed fixture returned after resume and created zero runs. A service may still redeliver unacknowledged updates. |
+| Medium | Telegram JSON parsing had no response byte bound. | Limit verification and polling to 512,000 bytes and ten updates. Oversized verification leaves the bot disconnected. |
+| Medium | Truncated Ollama and filtered OpenAI messages could be accepted. Extra data could be processed after a stream terminator in the same chunk. | Fail incomplete replies and ignore trailing stream data. Covered with controlled responses. |
+| Medium | A failed batch left all previously written files changed. | Attempt reverse-order content recovery using the installed digest. Failure injection verified restoration and preservation of an intervening change. No cross-file transaction or crash guarantee. |
+| Medium | Active delegated requests lacked a cancellation regression. | Verified that cancelling the first request prevents the next two and discards late output. |
+
+The separate review pass covered server identity, origin, session and permission checks, execution and retry budgets, storage, backup and recovery, shell environment and cancellation, source search and patching, MCP and Obscura, connector responses, scheduled and delegated execution, UI, launchers and packaging. Existing boundary fixtures were rerun. This is an internal review, not external certification. Recovery cannot invalidate data already sent or undo external side effects. Live service acceptance remains outstanding. Use only authorized test accounts and consented destinations. Keep credentials in local settings outside chat and source control.
+
+For R01 and R03 start with `sh tests/device.sh` in the source checkout. Then follow the corresponding private browser and persistence steps above. For R05 use a physical iPhone and iPad. For R06 use a private authorized host. Record OS, runtime, commit and results without login URLs or credentials.
+
+### Provider review
+
+Qwen2.5 1.5B Instruct Q4_K_M via llama.cpp was tested locally with streaming enabled. Initial failures included extraneous punctuation, inappropriate tool selection on an exact Hindi request and missing calculator execution. Literal one-word requests now use an isolated prompt and require exact output. Explicit calculator requests require a successful calculation. For numeric-only confirmation the returned string must match the last successful calculator value. Regression tests cover extra text, substitution and contradictory answers. These checks do not establish that the model always chose the right expression. More general English and Hindi style probes yielded different wording but inconsistent wit and some irrelevant Hindi output. Keep personality and autonomous planning acceptance open.

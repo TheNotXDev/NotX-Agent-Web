@@ -144,7 +144,7 @@ function approvalCard(r) {
     find:r.source==='telegram'&&/^\/find\b/i.test(r.goal)?'Send these matching notes to your Telegram chat?':
       'Share the following notes with '+model+' for this run?'+(r.source==='telegram'?' The response goes to Telegram.':'')
   }[name]
-  if(name==='patch'&&r.pending.digest)return '<div class="review"><strong>'+title+'</strong><pre dir="ltr">'+escapeHTML(r.pending.before)+'</pre><p>Each file is replaced separately. A failure can leave earlier changes in place.</p><div class="row">'+button('approve','Apply patch',id,'primary')+button('deny','Deny',id)+'</div></div>'
+  if(name==='patch'&&r.pending.digest)return '<div class="review"><strong>'+title+'</strong><pre dir="ltr">'+escapeHTML(r.pending.before)+'</pre><p>If a write fails, NotX will try to restore earlier files that still match this patch. Review the recovery report.</p><div class="row">'+button('approve','Apply patch',id,'primary')+button('deny','Deny',id)+'</div></div>'
   const comparison=r.pending.digest?'<h4>Before</h4><pre>'+escapeHTML(r.pending.before)+'</pre><h4>After · '+escapeHTML(input.split('\n')[0])+'</h4>':''
   return '<div class="review"><strong>'+title+'</strong>'+comparison+'<pre dir="ltr">'+escapeHTML(comparison?input.slice(input.indexOf('\n')+1):input)+'</pre>'+
     (name==='find'?'<pre>'+escapeHTML(output)+'</pre>':'')+
