@@ -1616,3 +1616,10 @@ test('decoded tool proposals cannot persist another provider credential',async t
   assert(!JSON.stringify(await c.state()).includes(key))
   assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(key))
 })
+
+test('explicit shell intent cannot complete with an unexecuted prose proposal',async t=>{
+  const c=await client(t,{env,workspace:temp(t),transport:async()=>reply('Here is the result: {"name":"shell","input":""}')})
+  const r=await c.until(await c.action({type:'run',goal:'Check my version. Use the shell tool with node --version.'}),'failed')
+  assert.match(r.answer,/Nothing executed/)
+  assert.equal(r.usage.tools,0)
+})
