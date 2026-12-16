@@ -240,3 +240,7 @@ Bound attachment submission to the reviewed model and origin and explicitly iden
 Commit 6c8052435e11aad1ce429cc162dcc07a033aecf8 passed 32/32 jobs, push 49721479901 and 49721479920, PR 49721488157 and 49721488074. PR checkout ac34f81646be4ae9fd75d44c82ed05be45348727. Distribution artifacts 16964681584 and 16964681673. Both browser jobs passed the live Node approval, snapshot and isolation assertions with Obscura 0.2.8. Native launcher checks passed for Windows, Linux, Intel and ARM macOS. Intel ran the launcher and bridge subset, not the entire Node matrix.
 
 R09 follow-up shares exact-value credential checks across web and session bot inputs. A fixture verifies that rejected credentials do not enter API state or the workspace file and ordinary messages still work. Local offline install, 76 Node tests, 30 Python tests, static and protected checks, isolated package startup and five Chromium widths passed. No live messaging. Verify fresh Actions runs for this change. Release remains blocked on the outstanding environments, service verification and review scope.
+
+## V9 native acceptance
+
+Rechecked 81f9eb6, all four workflows passed 32/32. R09 remains primary. Expanded R02/R04 to test package installation into a path containing spaces, launcher, private login, shutdown and terminal child cancellation. Added the full Intel Node 24 suite and an N12 live Selenium fixture field check without submission. Linux package and targeted cancellation checks passed. Await native and browser CI.

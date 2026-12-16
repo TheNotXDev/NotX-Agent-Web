@@ -38,7 +38,11 @@ jobs:
           node-version: 24
       - name: Exercise Node launcher and localhost on Intel
         if: matrix.os == 'macos-15-intel'
-        run: node tests/platform.mjs
+        run: |
+          npm ci --offline --ignore-scripts --no-audit
+          npm test
+          node tests/platform.mjs
+          npm run test:native
       - name: Check Unix launcher
         if: runner.os != 'Windows'
         run: |

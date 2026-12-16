@@ -1312,3 +1312,32 @@ test('session bot and web requests share credential checks without persisting re
   }
   await c.action({type:'disconnectTelegram'})
 })
+
+if(process.env.NOTX_TEST_OBSCURA) test('live Node browser fills a public test field without submission',async t=>{
+  const env={NOTX_OBSCURA:process.env.NOTX_TEST_OBSCURA,NOTX_BROWSER_ORIGINS:'https://www.selenium.dev'}
+  const c=await client(t,{env})
+  const input='https://www.selenium.dev/selenium/web/web-form.html\n#my-text-id\nNotXFixture42'
+  const id=await c.action({type:'run',goal:'/browse '+input})
+  const {pending}=await c.until(id,'approval')
+  assert.equal(pending.input,input)
+  await c.action({type:'decision',id,request:pending.id,approve:true})
+  const run=await c.until(id,'completed',800)
+  assert.match(run.answer,/value="NotXFixture42"/)
+  assert.equal(run.usage.modelCalls,0)
+  assert.equal(run.private,true)
+})
+
+test('terminal cancellation closes a running subprocess before it can finish',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const folder=temp(t),controller=new AbortController()
+  writeFileSync(join(folder,'child.cjs'),"const fs=require('fs');fs.writeFileSync('ready','1');setTimeout(()=>fs.writeFileSync('late','1'),1300)")
+  const result=terminal('node child.cjs',folder,controller.signal,8000)
+  for(let i=0;i<200&&!existsSync(join(folder,'ready'));i++)await wait(25)
+  controller.abort()
+  const stopped=await result
+  assert(existsSync(join(folder,'ready')))
+  assert(!stopped.ok)
+  assert.match(stopped.output,/Stopped/)
+  await wait(1500)
+  assert(!existsSync(join(folder,'late')))
+})
