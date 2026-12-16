@@ -6,7 +6,6 @@ import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {pipeline} from 'node:stream/promises'
-import {createReadStream} from 'node:fs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'))
@@ -18,7 +17,7 @@ const expected='97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc
 const stage=fs.mkdtempSync(path.join(os.tmpdir(),'notx-build-'))
 async function hash(file){
   const h=createHash('sha256')
-  for await(const chunk of createReadStream(file))h.update(chunk)
+  for await(const chunk of fs.createReadStream(file))h.update(chunk)
   return h.digest('hex')
 }
 const copy=(src,dest)=>{
@@ -62,9 +61,13 @@ try {
   for(const dir of [...dirs].sort((a,b)=>b.length-a.length))
     erase.push('RMDir "$INSTDIR\\'+dir.replaceAll('/','\\')+'"')
   fs.writeFileSync(path.join(stage,'remove.nsh'),erase.join('\n')+'\n')
-  const compiler=process.env.MAKENSIS||'makensis'
+  const defaultCompiler=windows&&path.join(process.env['ProgramFiles(x86)']||'C:\\Program Files (x86)','NSIS','makensis.exe')
+  const compiler=process.env.MAKENSIS||(defaultCompiler&&fs.existsSync(defaultCompiler)?defaultCompiler:'makensis')
+  const numbers=/^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(pkg.version)
+  if(!numbers)throw Error('Expected a release or release candidate version.')
+  const fileVersion=[...numbers.slice(1,4),numbers[4]||'0'].join('.')
   const flag=windows?'/':'-'
-  execFileSync(compiler,[flag+'V2',flag+'DVERSION='+pkg.version,'installer.nsi'],{cwd:stage,stdio:'inherit'})
+  execFileSync(compiler,[flag+'V2',flag+'DVERSION='+pkg.version,flag+'DFILEVERSION='+fileVersion,'installer.nsi'],{cwd:stage,stdio:'inherit'})
   fs.mkdirSync(out,{recursive:true})
   const dest=path.join(out,name)
   fs.copyFileSync(path.join(stage,'notx-win-x64.exe'),dest)

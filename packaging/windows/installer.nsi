@@ -1,6 +1,12 @@
 Unicode true
 RequestExecutionLevel user
 ManifestDPIAware true
+VIProductVersion "${FILEVERSION}"
+VIAddVersionKey /LANG=1033 "ProductName" "NotX Agent Web"
+VIAddVersionKey /LANG=1033 "FileDescription" "NotX Agent Web offline setup for Windows x64"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "NotX Agent Web and its contributors"
 Name "NotX Agent Web"
 OutFile "notx-win-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\NotX Agent Web"
@@ -45,7 +51,7 @@ Section "NotX Agent Web"
   SetShellVarContext current
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\NotX Agent Web"
   IfFileExists "$INSTDIR\*.*" 0 clean
-    MessageBox MB_ICONSTOP|MB_OK "A NotX folder already exists. Close NotX and uninstall the previous version before installing. Your separate profile is preserved." /SD IDOK
+    MessageBox MB_ICONSTOP|MB_OK "A NotX folder already exists. Close NotX and uninstall the previous version. Move any remaining personal files to a safe place before retrying. Your separate profile is preserved." /SD IDOK
     Abort
   clean:
   SetOutPath "$INSTDIR"
@@ -79,6 +85,7 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   ClearErrors
+  IfFileExists "$INSTDIR\runtime\node.exe" 0 unlocked
   Delete "$INSTDIR\runtime\node.exe"
   IfErrors 0 unlocked
     MessageBox MB_ICONSTOP|MB_OK "Close NotX Agent Web before uninstalling." /SD IDOK
