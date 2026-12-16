@@ -13,3 +13,5 @@ node_modules/
 *.sqlite*
 
 notx-agent-web-*.tgz
+
+/dist/

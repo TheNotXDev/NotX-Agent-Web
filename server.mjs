@@ -14,6 +14,7 @@ import {mcpClient} from './mcp.mjs'
 import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
+import {openBrowser} from './launch.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
 const files=new Map([
@@ -324,7 +325,7 @@ export async function runCli() {
     const args=process.argv.slice(2)
     if(args[0]==='start')args.shift()
     if(args.includes('--help')) {
-      console.log('notx-web [start] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
+      console.log('notx-web [start] [--open] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
       return
     }
     const opts={}
@@ -343,6 +344,7 @@ export async function runCli() {
         opts.profile=name
       }
       else if(arg==='--check') opts.check=true
+      else if(arg==='--open') opts.open=true
       else check(false,'Unknown option. Use --help.')
     }
     if(opts.profile) {
@@ -382,7 +384,8 @@ export async function runCli() {
       if(e.code!=='EADDRINUSE'||opts.port!==undefined||opts.env.PORT)throw e
       app=await start({...opts,port:0})
     }
-    console.log('\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    console.log('\nWelcome to NotX Agent Web!\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    if(opts.open)openBrowser(app.url)
     for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
   } catch(e){
     const reason=e.code==='EADDRINUSE'?'Port in use. Try --port 0.':

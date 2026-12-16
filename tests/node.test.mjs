@@ -1726,3 +1726,15 @@ test('session messaging respects local-only, server-managed destinations, verifi
   assert.equal((await pending).status,409)
   assert.deepEqual((await c.state()).connections,{})
 })
+
+test('opt-in launcher prefers Chrome, falls back to Windows default and never shells a URL',async()=>{
+  const {browserCommand}=await import('../launch.mjs')
+  const env={ProgramFiles:'C:\\Program Files',LOCALAPPDATA:'C:\\Users\\A B\\AppData\\Local'}
+  const url='http://127.0.0.1:8787/#'+'a'.repeat(43)
+  const chrome=env.LOCALAPPDATA+'\\Google\\Chrome\\Application\\chrome.exe'
+  assert.deepEqual(browserCommand(url,'win32',env,p=>p===chrome),[chrome,[url]])
+  assert.deepEqual(browserCommand(url,'win32',env,()=>false),['C:\\Windows\\explorer.exe',[url]])
+  assert.deepEqual(browserCommand(url,'darwin'),['/usr/bin/open',[url]])
+  assert.deepEqual(browserCommand(url,'linux'),['xdg-open',[url]])
+  assert.throws(()=>browserCommand('https://example.com'))
+})
