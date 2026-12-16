@@ -26,3 +26,24 @@ This is an internal defensive review of the feature branch. Release remains bloc
 - The terminal has no OS sandbox. Local-only mode disables it and external connectors. Loopback inference may itself use the internet. Network isolation requires an independently trusted host and model server.
 - Installation requires no third-party production npm packages. Native Obscura, model servers and test dependencies are separate components with independent update requirements.
 - Fixtures cover external services without live credentials. No provider account, live bot delivery, physical mobile device or remote host is certified here.
+
+## V9 review register
+
+| Severity | Evidence and consequence | Remediation and verification |
+| --- | --- | --- |
+| High | Two simultaneous stale writer recoveries could both rely on the old PID and replace a new lock. | Serialize stale checks with exclusive directory creation. Validate the lock before probing. Tested competing recovery, invalid owner and live owner. |
+| Medium | Decoding stripped a UTF-8 byte order mark during unrelated source edits. | Preserve source marks. A failing sample calculation passes after patching with exact BOM and CRLF preservation. |
+| Medium | MCP discovery missed authorized tools on subsequent pages. | Limit to eight pages within the original deadline. Reject duplicate tools and cycling cursors. Tested an SDK 1.29.0 loopback FastMCP echo and controlled pagination. |
+| Medium | Intel runtime, package installation and actual browser field interactions lacked coverage. | Native installation and cancellation tests, Intel Node 24 suite and approved Selenium test form passed at a1c9d34. No form submission. |
+| Low | English-only intent cues missed some dependent tasks and sensitive requests. | Added Spanish and Hindi routing and tone fixtures. These checks inspect instructions, not model compliance. |
+
+Reviewed the standalone engine, API, storage, tools, connectors, UI, launchers and package boundaries. Workspace data remains plaintext and commands have OS-user privileges. Only use trusted private folders. File publication needs hard links. Preserve recovery copies if patching stops partway. A crash during stale-lock recovery can leave writer.lock.recovery behind. Stop all instances, verify that no writer is active and preserve the workspace before removing an empty recovery directory.
+
+The browser verifies the expected URL and snapshot text. A page controls its own contents. Never treat this as proof of a remote transaction. Delegation is sequential and tool-free, skills remain deterministic templates, and device access is limited to explicit browser capabilities. No comparative coding, universal language or model reliability claim. No external service delivery or independent external audit sign-off.
+
+## Remaining environment checks
+
+- **R01** In the private Termux home, install Node LTS, extract the checkout, run npm ci --ignore-scripts --offline and node tests/platform.mjs. Run node server.mjs --port 0 --files . --terminal . in a disposable folder containing the checkout. Open the printed private link, approve a sample file and /shell node --version, verify private storage, stop with Ctrl+C and restart to check persistence. Android may suspend background processes.
+- **R03** Repeat the Linux workflow inside WSL2 on the Linux filesystem. Run npm test and npm run test:native, check Windows browser loopback access, cancellation and a local model response. Record the WSL and Node versions.
+- **R05** On both iPhone and iPad use Safari over an authorized private loopback tunnel. Test login, rotation, software keyboard, touch approvals, cancellation, VoiceOver focus, reduced motion and reconnection. The device is a browser client.
+- **R06** On a private VPS as a non-root user run npm ci --offline --ignore-scripts and node server.mjs --port 8787. Confirm with ss -ltn that the listener is limited to 127.0.0.1. On the client use ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 user@host. Open the private link, check login isolation in a second browser profile and workspace separation with a named profile. Stop the process, confirm the port closes and close the tunnel. Never open an inbound application port.

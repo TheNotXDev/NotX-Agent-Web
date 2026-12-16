@@ -500,11 +500,11 @@ function localAction(goal,inspect=false) {
 function strategy(goal) {
   if(/^\/delegate\b/i.test(goal))return 'delegated'
   if(/^\/skill\b/i.test(goal)||localAction(goal,true))return 'local'
-  return goal.length>800 || /\b(?:then|afterwards|step.by.step|compare and|multi.step)\b|\n\s*(?:[-*]|\d+[.)]) /i.test(goal)
+  return goal.length>800 || /\b(?:then|afterwards|luego|después|ensuite|step.by.step|compare and|multi.step)\b|(?:फिर|इसके बाद)|\n\s*(?:[-*]|\d+[.)]) /i.test(goal)
     ? 'multi-step' : 'direct'
 }
 function voice({tone='neutral',length='balanced',sarcasm='off'}={},run) {
-  const serious=/\b(?:security|danger|threat|emergency|crisis|panic|distress|grief|suicide|self.harm|depressed|breach|password|urgent|error|failed|failure|lost|scared)\b/i.test(run.goal)
+  const serious=/\b(?:security|danger|threat|emergency|crisis|panic|distress|grief|suicide|self.harm|depressed|breach|password|urgent|emergencia|contraseña|peligro|seguridad|error|failed|failure|lost|scared)\b|सुरक्षा|आपातकाल|खतरा|पासवर्ड/i.test(run.goal)
     || run.steps?.some(step=>step.status==='failed')
   const style=serious?'calm and supportive':tone==='witty'?'analytical and dryly witty':tone
   const humor=!serious&&tone==='witty'&&sarcasm!=='off'

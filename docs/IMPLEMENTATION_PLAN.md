@@ -1,3 +1,5 @@
+> Historical web prototype documentation. For the standalone Node runtime, use [README](../README.md) and [release review](RELEASE_REVIEW.md).
+
 # NotX Web — Implementation Plan
 
 **Repository:** `TheNotXDev/NotX-Agent-Web`  

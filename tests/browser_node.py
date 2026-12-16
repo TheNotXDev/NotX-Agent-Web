@@ -44,6 +44,15 @@ def exercise(browser, url, width):
         expect(page.locator("#new")).to_be_focused()
         page.keyboard.press("Escape")
         expect(page.locator("#menu")).to_be_focused()
+    if width == 390:
+        page.locator("#menu").tap()
+        expect(page.locator("#new")).to_be_focused()
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 844, "height": 390})
+        fits()
+        page.set_viewport_size({"width": width, "height": 850})
+        expect(page.locator("#goal")).to_be_visible()
+        fits()
     if width == 320:
         expect(page.get_by_text("Set up this workspace")).to_be_visible()
         page.locator('[data-action="onboard"]').click()

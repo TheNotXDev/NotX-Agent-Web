@@ -18,7 +18,7 @@ export function mcpClient(env,transport=fetch) {
       const id=notification?undefined:++next
       const response=await transport(url.href,{method:'POST',headers:{...headers},redirect:'error',signal,
         body:JSON.stringify({jsonrpc:'2.0',id,method,params})})
-      check(response.ok,'MCP request failed.',502)
+      if(!response.ok){await response.body?.cancel();check(false,'MCP request failed.',502)}
       if(notification){await response.body?.cancel();return}
       if(method==='initialize'){
         const session=response.headers.get('mcp-session-id')
@@ -57,11 +57,24 @@ export function mcpClient(env,transport=fetch) {
       check(init.protocolVersion===protocol&&init.capabilities?.tools,'Incompatible MCP server.')
       headers['MCP-Protocol-Version']=protocol
       await rpc('notifications/initialized',{},true)
-      const listing=await rpc('tools/list',{})
-      check(Array.isArray(listing.tools),'Invalid tool list.')
-      const visible=listing.tools.filter(t=>allowed.includes(t?.name))
+      const visible=[],seen=new Set()
+      let cursor
+      do {
+        signal.throwIfAborted()
+        const listing=await rpc('tools/list',cursor?{cursor}:{})
+        check(Array.isArray(listing.tools),'Invalid tool list.')
+        for(const tool of listing.tools)if(allowed.includes(tool?.name)){
+          check(!visible.some(t=>t.name===tool.name),'Duplicate MCP tool.')
+          visible.push(tool)
+        }
+        cursor=listing.nextCursor
+        if(cursor===undefined)break
+        check(typeof cursor==='string'&&cursor.length>0&&cursor.length<=1024&&!seen.has(cursor)&&seen.size<7,
+          'Invalid or excessive MCP pagination.')
+        seen.add(cursor)
+      }while(cursor)
       if(discover)return {ok:true,output:'Enabled MCP tools (untrusted metadata)\n'+
-        visible.map(t=>t.name+' '+JSON.stringify(t.inputSchema)).join('\n').slice(0,10000)+(listing.nextCursor?'\nFirst page only.':'')}
+        visible.map(t=>t.name+' '+JSON.stringify(t.inputSchema)).join('\n').slice(0,10000)}
       check(visible.some(t=>t.name===name),'Tool not advertised by MCP server.')
       const result=await rpc('tools/call',{name,arguments:args})
       check(Array.isArray(result.content),'Invalid MCP tool result.')

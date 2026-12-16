@@ -45,12 +45,20 @@ export function openStore(folder) {
   try {fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})}
   catch(e) {
     if(e.code!=='EEXIST') throw e
-    const pid=Number(fs.readFileSync(lock,'utf8'))
-    let dead=false
-    try {process.kill(pid,0)} catch(err){dead=err.code==='ESRCH'}
-    if(!dead) throw Object.assign(Error('Workspace already open. Stop the other instance first.'),{code:'ELOCKED'})
-    fs.renameSync(lock,lock+'.'+uid()+'.old')
-    fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})
+    // Serialize stale lock decisions. A previous PID observation can be obsolete.
+    const guard=lock+'.recovery'
+    const busy=()=>Object.assign(Error('Workspace already open or recovering. Check for another instance.'),{code:'ELOCKED'})
+    try {fs.mkdirSync(guard,{mode:0o700})}
+    catch(error){if(error.code==='EEXIST')throw busy();throw error}
+    try {
+      const info=fs.lstatSync(lock)
+      if(!info.isFile()||info.nlink!==1||info.size>16)throw busy()
+      const pid=Number(fs.readFileSync(lock,'utf8'))
+      if(!Number.isSafeInteger(pid)||pid<1||pid>2147483647)throw busy()
+      try {process.kill(pid,0);throw busy()} catch(err){if(err.code!=='ESRCH')throw busy()}
+      fs.renameSync(lock,lock+'.'+uid()+'.old')
+      fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600})
+    } finally {fs.rmdirSync(guard)}
   }
   let closed=false
   function close() {

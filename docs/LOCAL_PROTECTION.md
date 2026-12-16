@@ -1,3 +1,5 @@
+> Historical web prototype documentation. For the standalone Node runtime, use [README](../README.md) and [release review](RELEASE_REVIEW.md).
+
 <!-- coderabbit-ai-generated:v1 -->
 
 # Local workspace protection — verification candidate

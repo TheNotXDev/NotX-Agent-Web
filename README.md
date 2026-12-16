@@ -123,7 +123,7 @@ In Providers, select OpenAI compatible for llama.cpp or Ollama native for a loca
 
 ### Trusted MCP
 
-Set `NOTX_MCP_URL=http://127.0.0.1:9900/mcp` and `NOTX_MCP_TOOLS=echo,lookup` only for a trusted local server. Restart, review `/mcp list`, then review each call such as `/mcp echo {"text":"hello"}`. The client supports MCP 2025-06-18 Streamable HTTP JSON responses, first-page discovery and text results. It does not handle SSE-only servers or authentication. Tools may act outside the computer. Returned text is untrusted and stays in local history.
+Set `NOTX_MCP_URL=http://127.0.0.1:9900/mcp` and `NOTX_MCP_TOOLS=echo,lookup` only for a trusted local server. Restart, review `/mcp list`, then review each call such as `/mcp echo {"text":"hello"}`. The client supports MCP 2025-06-18 Streamable HTTP JSON responses, discovery across up to eight pages and text results. It does not handle stdio, SSE-only servers or authentication. Tools may act outside the computer. Returned text is untrusted and stays in local history.
 
 ### Skills, delegation and streaming
 

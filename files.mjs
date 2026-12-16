@@ -88,7 +88,7 @@ export function fileTools(directory,sourceOnly=false) {
       const count=fs.readSync(fd,bytes,0,bytes.length,0)
       check(count<=max && count===opened.size,'File is too large or changed.')
       let text
-      try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,count))}
+      try {text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:sourceOnly}).decode(bytes.subarray(0,count))}
       catch {check(false,'Choose UTF-8 text.')}
       check(!text.includes('\0')&&text.length<=12000,'Use plain text up to 12,000 characters.')
       if(name==='snapshot')return {text,mode:opened.mode,bytes:bytes.subarray(0,count),

@@ -630,6 +630,7 @@ test('route exact local requests without disclosure and distinguish multi-step i
   assert.equal(prompts.length,0)
   assert.equal((await ask('What is arithmetic?')).strategy,'direct')
   assert.equal((await ask('Compare options then recommend one')).strategy,'multi-step')
+  for(const goal of ['Compara las opciones y luego elige una','विकल्प देखो फिर चुनो'])assert.equal((await ask(goal)).strategy,'multi-step')
   assert.match(prompts[0],/Answer directly/)
   assert.match(prompts[1],/dependent milestones/)
 })
@@ -643,11 +644,12 @@ test('style is validated, persistent and suppressed for sensitive requests',asyn
   const style={tone:'witty',length:'brief',sarcasm:'light'}
   await c.action({type:'style',...style})
   assert.equal((await c.post('/action',{type:'style',...style,tone:'override policy'})).status,400)
-  for(const goal of ['Explain queues','I am scared about a security breach']){
+  for(const goal of ['Explain queues','I am scared about a security breach','Emergencia de seguridad','सुरक्षा खतरा']){
     await c.until(await c.action({type:'run',goal}),'completed')
   }
   assert.match(prompts[0],/light sarcasm/)
   assert.match(prompts[1],/calm and supportive\. No sarcasm\./)
+  for(const prompt of prompts.slice(1))assert.match(prompt,/No sarcasm/ )
   for(const prompt of prompts)assert.match(prompt,/Never request credentials/)
   c.close()
   assert.deepEqual((await (await client(t,{folder})).state()).style,style)
@@ -1340,4 +1342,56 @@ test('terminal cancellation closes a running subprocess before it can finish',as
   assert.match(stopped.output,/Stopped/)
   await wait(1500)
   assert(!existsSync(join(folder,'late')))
+})
+
+test('MCP discovers later pages and rejects repeated cursors before dispatch',async()=>{
+  const {mcpClient}=await import('../mcp.mjs')
+  let repeat=false,calls=0
+  const m=mcpClient({NOTX_MCP_URL:'http://127.0.0.1:9090/mcp',NOTX_MCP_TOOLS:'echo'},async(_,opts)=>{
+    const {id,method,params}=JSON.parse(opts.body)
+    if(!id)return new Response(null,{status:202})
+    if(method==='tools/call')calls++
+    const result=method==='initialize'?{protocolVersion:'2025-06-18',capabilities:{tools:{}}}:
+      method==='tools/list'?params.cursor?{tools:[{name:'echo'}],nextCursor:repeat?'second':undefined}:
+      {tools:[{name:'hidden'}],nextCursor:'second'}:{content:[{type:'text',text:'ok'}]}
+    return Response.json({id,jsonrpc:'2.0',result})
+  })
+  const invoke=()=>m.run('echo {}',AbortSignal.timeout(2000))
+  assert((await invoke()).ok)
+  repeat=true
+  await assert.rejects(invoke,/pagination/)
+  assert.equal(calls,1)
+})
+
+test('approved source changes retain UTF-8 BOM and make a failing sample suite pass',async t=>{
+  const {writeFileSync}=await import('node:fs')
+  const {patchTools}=await import('../files.mjs')
+  const root=temp(t),file=join(root,'sum.cjs')
+  writeFileSync(file,'\ufeffmodule.exports=(a,b)=>a-b\r\n')
+  writeFileSync(join(root,'check.cjs'),"require('node:assert/strict').equal(require('./sum.cjs')(2,3),5)")
+  const run=()=>terminal('node check.cjs',root,AbortSignal.timeout(8000))
+  assert(!(await run()).ok)
+  const patch=patchTools(root)
+  const input=JSON.stringify([{file:'sum.cjs',find:'a-b',replace:'a+b'}])
+  const preview=patch.run(input)
+  assert(preview.ok&&preview.output.digest)
+  assert(patch.run(input,preview.output.digest).ok)
+  assert.equal(readFileSync(file,'utf8'),'\ufeffmodule.exports=(a,b)=>a+b\r\n')
+  assert((await run()).ok)
+})
+
+test('writer recovery refuses concurrent recovery and malformed lock owners',t=>{
+  const folder=temp(t),lock=join(folder,'writer.lock')
+  return import('node:fs').then(({writeFileSync,mkdirSync,rmdirSync})=>{
+    writeFileSync(lock,'2147483647')
+    mkdirSync(lock+'.recovery')
+    assert.throws(()=>openStore(folder),{code:'ELOCKED'})
+    assert.equal(readFileSync(lock,'utf8'),'2147483647')
+    rmdirSync(lock+'.recovery')
+    writeFileSync(lock,'-1')
+    assert.throws(()=>openStore(folder),{code:'ELOCKED'})
+    writeFileSync(lock,String(process.pid))
+    assert.throws(()=>openStore(folder),{code:'ELOCKED'})
+    assert(!existsSync(lock+'.recovery'))
+  })
 })
