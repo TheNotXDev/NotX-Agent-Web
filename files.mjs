@@ -14,6 +14,20 @@ export function fileTools(directory,sourceOnly=false) {
   const root=fs.realpathSync(directory)
   const identity=fs.statSync(root)
   check(identity.isDirectory(),'Choose an existing folder.')
+  function staged(text,install) {
+    const tmp=path.join(root,'.notx-'+randomUUID()+'.tmp')
+    const fd=fs.openSync(tmp,'wx+',0o600)
+    try {
+      try {
+        fs.writeFileSync(fd,text)
+        fs.fsyncSync(fd)
+        const bytes=Buffer.alloc(Buffer.byteLength(text))
+        check(fs.readSync(fd,bytes,0,bytes.length,0)===bytes.length&&bytes.toString()===text,
+          'Staged file verification failed.')
+      } finally {fs.closeSync(fd)}
+      return install(tmp)
+    } finally {fs.rmSync(tmp,{force:true})}
+  }
   function use(name,input,expected) {
     const current=fs.lstatSync(root)
     check(!current.isSymbolicLink()&&current.dev===identity.dev&&current.ino===identity.ino,
@@ -41,36 +55,27 @@ export function fileTools(directory,sourceOnly=false) {
       const previous=use('snapshot',file)
       if(!expected)return {before:previous.text,digest:previous.digest}
       check(expected===previous.digest,'File changed since preview. Review again.')
-      const id=randomUUID()
-      const tmp=path.join(root,'.notx-'+id+'.tmp')
-      const backup='.notx-'+id+'.bak'
-      fs.writeFileSync(tmp,text,{flag:'wx',mode:0o600,flush:true})
-      try {
-        check(fs.readFileSync(tmp,'utf8')===text,'Replacement verification failed.')
+      const backup='.notx-'+randomUUID()+'.bak'
+      return staged(text,tmp=>{
+        if(process.platform!=='win32'&&previous.mode&0o100)fs.chmodSync(tmp,0o700)
         fs.writeFileSync(path.join(root,backup),previous.bytes,{flag:'wx',mode:0o600,flush:true})
         check(use('snapshot',file).digest===expected,'File changed since preview. Review again.')
         fs.renameSync(tmp,target)
         check(use('snapshot',file).text===text,'Replacement could not be verified. Backup: '+backup)
         return 'Replaced and verified '+file+' · Local backup: '+backup
-      } finally {fs.rmSync(tmp,{force:true})}
+      })
     }
     if(name==='create') {
       const text=sourceOnly?input.slice(input.indexOf('\n')+1):lines.join('\n')
       check(text.trim() && !text.includes('\0') && Buffer.byteLength(text)<=max,
         'Add the file contents on the next line.')
-      let fd
       try {
-        fd=fs.openSync(target,'wx+',0o600)
-        fs.writeFileSync(fd,text)
-        fs.fsyncSync(fd)
-        const bytes=Buffer.alloc(Buffer.byteLength(text))
-        check(fs.readSync(fd,bytes,0,bytes.length,0)===bytes.length && bytes.toString()===text,
-          'The file was written but verification failed.')
-        return 'Created and verified '+file+' · '+bytes.length+' bytes'
+        staged(text,tmp=>fs.linkSync(tmp,target))
+        return 'Created and verified '+file+' · '+Buffer.byteLength(text)+' bytes'
       } catch(e) {
         if(e.status)throw e
-        throw Object.assign(new Error(e.code==='EEXIST'?'File already exists. Nothing overwritten.':'Could not write file. Check the folder.'),{status:409})
-      } finally {if(fd!==undefined)fs.closeSync(fd)}
+        throw Object.assign(new Error(e.code==='EEXIST'?'File already exists. Nothing overwritten.':'Check the folder and hard link support.'),{status:409})
+      }
     }
     check(['read','snapshot'].includes(name) && !lines.length,'Use /read filename.txt')
     const stat=fs.lstatSync(target)
@@ -86,7 +91,7 @@ export function fileTools(directory,sourceOnly=false) {
       try {text=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,count))}
       catch {check(false,'Choose UTF-8 text.')}
       check(!text.includes('\0')&&text.length<=12000,'Use plain text up to 12,000 characters.')
-      if(name==='snapshot')return {text,bytes:bytes.subarray(0,count),
+      if(name==='snapshot')return {text,mode:opened.mode,bytes:bytes.subarray(0,count),
         digest:createHash('sha256').update(bytes.subarray(0,count)).digest('hex')}
       return text||'(Empty file)'
     } finally {fs.closeSync(fd)}

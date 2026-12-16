@@ -1258,3 +1258,22 @@ if(process.env.NOTX_TEST_OBSCURA) test('live Node browser approval and public sn
   assert.equal(run.usage.modelCalls,0)
   assert.equal(run.private,true)
 })
+
+test('file publication checks staged bytes, preserves existing files and owner execution',async t=>{
+  const {fileTools}=await import('../files.mjs')
+  const {readdirSync,chmodSync,statSync}=await import('node:fs')
+  const folder=temp(t),files=fileTools(folder)
+  const target=join(folder,'example.txt')
+  assert.equal(files.run('create','example.txt\n\ud800').ok,false)
+  assert.deepEqual(readdirSync(folder),[])
+  assert.equal(files.run('create','example.txt\nhello').ok,true)
+  assert.equal(files.run('create','example.txt\nother').ok,false)
+  assert.deepEqual(readdirSync(folder),['example.txt'])
+  assert.equal(readFileSync(target,'utf8'),'hello')
+  if(process.platform!=='win32')chmodSync(target,0o755)
+  const edit='example.txt\nupdated'
+  const preview=files.run('edit',edit)
+  assert.equal(files.run('edit',edit,preview.output.digest).ok,true)
+  assert.equal(readFileSync(target,'utf8'),'updated')
+  if(process.platform!=='win32')assert.equal(statSync(target).mode&0o777,0o700)
+})

@@ -226,3 +226,7 @@ P02 is certified only at the head recorded above. Do not transfer results to thi
 ### N12 and R09 recheck
 
 At c4fb2fe71008a4a1e41bc914fbc878bce7c65dcb all 32 jobs passed (push 49720680785/49720680786, PR 49720685597/49720685625). Both distributions uploaded. After workspace recovery, compared all 57 tracked files against Git, reran 73 Node and 30 Python tests, Linux launcher and five Chromium widths successfully. Added a separate live public Node browser check to the pinned Linux workflow. Its local protocol fixture passed. Only a successful live job can establish public navigation.
+
+### P05 follow-up
+
+Verified staged bytes before publishing new files with exclusive hard links. Preserve owner execution on Unix replacements. Focused tests passed for malformed text, duplicate destinations, permissions and source patching. Hard link support is required for creation.
