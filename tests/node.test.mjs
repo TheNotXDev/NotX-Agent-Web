@@ -1060,7 +1060,8 @@ test('attachments are untrusted data, scoped to the run and independently deleta
   for(const invalid of [{...attachment,name:'bad.exe'},{...attachment,text:'a'.repeat(6001)}])
     assert.equal((await c.post('/action',{...data,attachment:invalid})).status,400)
   assert.equal((await c.post('/action',{...data,goal:'/shell echo'})).status,400)
-  const id=await c.action(data)
+  assert.equal((await c.post('/action',data)).status,409)
+  const id=await c.action({...data,model:env.NOTX_MODEL,endpoint:new URL(env.NOTX_API_BASE).origin})
   const r=await c.until(id,'completed')
   assert(r.private&&r.usage.tools===0)
   const del={type:'deleteAttachment',id,project:'other'}
@@ -1276,4 +1277,17 @@ test('file publication checks staged bytes, preserves existing files and owner e
   assert.equal(files.run('edit',edit,preview.output.digest).ok,true)
   assert.equal(readFileSync(target,'utf8'),'updated')
   if(process.platform!=='win32')assert.equal(statSync(target).mode&0o777,0o700)
+})
+
+test('resuming an attachment requires review of its name and the model destination',async t=>{
+  const c=await client(t,{transport:async()=>reply('Connected')})
+  const attachment={name:'notes.txt',text:'fixture'}
+  const id=await c.action({type:'run',goal:'Summarize',attachment})
+  assert((await c.until(id,'failed')).needsModel)
+  await c.action({type:'local',port:11434,name:'sample'})
+  const resume={type:'continueWithModel',id,model:'sample',endpoint:'http://127.0.0.1:11434'}
+  assert.equal((await c.post('/action',resume)).status,409)
+  assert.equal((await c.post('/action',{...resume,attachmentName:'other.txt'})).status,409)
+  await c.action({...resume,attachmentName:attachment.name})
+  await c.until(id,'completed')
 })

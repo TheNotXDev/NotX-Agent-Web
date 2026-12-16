@@ -449,8 +449,8 @@ document.addEventListener('click',async e=>{
         $('goal').focus()
         break
       case 'continueWithModel':
-        if(confirm('Send this objective and eligible conversation history to '+state.model+' at '+state.endpoint+'?\n\n'+run.goal))
-          await act({type:action,id,model:state.model,endpoint:state.endpoint})
+        if(confirm('Send this objective and '+(run.attachment?'the contents of '+run.attachment.name:'eligible conversation history')+' to '+state.model+' at '+state.endpoint+'?\n\n'+run.goal))
+          await act({type:action,id,attachmentName:run.attachment?.name,model:state.model,endpoint:state.endpoint})
         break
       case 'installSkill':{
         const raw=prompt('Review a skill definition before installing.',JSON.stringify({schema:1,name:'double',description:'Double a number',tool:'calc',template:'2*({{input}})'}))
@@ -500,7 +500,7 @@ $('composer').onsubmit=async e=>{
   busy=true
   $('send').disabled=true
   try {
-    const result=await api('/action',{type:'run',project,thread,attachment,goal:$('goal').value,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+    const result=await api('/action',{type:'run',project,thread,attachment,model:state.model,endpoint:state.endpoint,goal:sentGoal,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
     if(attachments.get(sentKey)===attachment)attachments.delete(sentKey)
     if(draftKey()===sentKey&&$('goal').value===sentGoal)$('goal').value=''
     if(drafts.get(sentKey)===sentGoal)drafts.delete(sentKey)

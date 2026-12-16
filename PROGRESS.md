@@ -230,3 +230,7 @@ At c4fb2fe71008a4a1e41bc914fbc878bce7c65dcb all 32 jobs passed (push 49720680785
 ### P05 follow-up
 
 Verified staged bytes before publishing new files with exclusive hard links. Preserve owner execution on Unix replacements. Focused tests passed for malformed text, duplicate destinations, permissions and source patching. Hard link support is required for creation.
+
+### R09 attachment review and P09 retest
+
+Bound attachment submission to the reviewed model and origin and explicitly identify the attached file during resume. Initial validation-order regression fixed. npm test passed 75/75, Python passed 30/30 and distribution passed Linux startup, installation and five Chromium widths. Linux llama.cpp with SmolLM2 135M returned regular and streaming responses through the OpenAI-compatible answer-only path, with 82 and 62 output tokens and no retries. Both exceeded the requested one-word answer. This verifies transport and accounting only. Await fresh CI and the outstanding environments above.

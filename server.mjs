@@ -211,6 +211,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           check(r?.status==='failed'&&r.needsModel&&r.source==='web'&&!s.stopped&&!r.usage.tools&&!r.usage.modelCalls,
             'Run cannot be resumed.',409)
           check(s.runs.find(x=>x.thread===r.thread)===r&&s.runs.filter(active).length<20,'Conversation changed or queue full.',409)
+          check(!r.attachment||data.attachmentName===r.attachment.name,'Review the attachment before sending.',409)
           delete r.needsModel
           delete r.answer
           r.status='queued'
@@ -237,6 +238,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           return r.id
         }
         const result=mutate(s,data)
+        if(data.type==='run'&&data.attachment&&!/^\/(brief|stats)$/i.test(String(data.goal).trim())&&config){
+          check(data.model===config.model&&data.endpoint===new URL(config.url).origin,'Review the attachment destination again.',409)
+        }
         if(data.type==='run')s.runs[0].destination=destination()
         return result
       })

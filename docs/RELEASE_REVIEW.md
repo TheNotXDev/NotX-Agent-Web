@@ -9,6 +9,8 @@ This is an internal defensive review of the feature branch. Release remains bloc
 | High | Known service credentials could be copied to run history from model or approved local output. | Reject configured values before storing and test both disk and API. Arbitrary personal secrets still require user review. |
 | High | An in-flight Telegram verification could complete following stop and immediate resume. | Abort its controller on stop. A late-response test verifies it cannot reactivate. |
 | High | Attachment text could become a local command when inserted as the objective. | Attachments are separate data with tool-free model handling. |
+| Medium | A resumed request could include an unnamed attachment in the model confirmation. | Name the file, check the model and origin on submission and resume, and reject mismatched file confirmation. |
+| Medium | Direct creation could expose partial file contents after a failed write. | Verify a staged file and publish with an exclusive hard link. A crash may leave a private temporary file. |
 | Medium | Shell inherited unrelated process variables. | Restricted inherited names and tested an unrelated fixture variable. Shell commands still have full OS-user access. |
 | Medium | Approval review could become stale during editing. | Bind replacement to the file digest and use a fresh decision ID. Trusted folders with no concurrent writers remain required. |
 | Medium | Waiting jobs could remain idle until polling. | Wake the scheduler on successful completion. See the benchmark in PROGRESS.md. |
