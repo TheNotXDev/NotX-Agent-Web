@@ -1436,7 +1436,7 @@ test('batch failure restores earlier bytes but preserves subsequent independent 
   const rename=fs.renameSync
   let changed=false
   t.mock.method(fs,'renameSync',(src,dst)=>{
-    if(dst===join(folder,'b.js')){
+    if(dst===join(patch.root,'b.js')){
       if(changed)fs.writeFileSync(join(folder,'a.js'),'independent')
       throw Error('controlled write failure')
     }

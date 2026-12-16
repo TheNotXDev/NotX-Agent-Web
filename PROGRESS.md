@@ -329,3 +329,5 @@ Live evaluation used llama.cpp on loopback, Qwen2.5-1.5B-Instruct Q4_K_M, SHA-25
 | R13 | IMPLEMENTED | Responsive, reduced motion, keyboard and touch tests passed. Physical accessibility and animation profiling incomplete. |
 
 Local regression passed 88/88 Node and 30/30 Python tests, no skips, doctor, static and protected checks, offline install, native package, launcher, shutdown, and five packaged Chromium widths. Production audit returned zero advisories. Synthetic benchmark sample on this host measured 12 ms startup, 10.4 ms local median, 183 ms for six 40 ms fixture calls and 67.4 MiB RSS. See docs/RELEASE_REVIEW.md for residual risks and manual acceptance steps.
+
+Native retest note. At beb8a9c macOS did not trigger the batch failure fixture because the temporary directory alias differed from its canonical path. Reproduced the failure on Linux using a symlinked TMPDIR. Compared against the patch root instead and retained every assertion. The alias reproduction and 88/88 local tests passed. Only the test and this tracker changed after the installed build check.
