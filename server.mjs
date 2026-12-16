@@ -9,7 +9,7 @@ import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudge
 import {openStore,decodeState} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {browserTool} from './browser.mjs'
-import {connectors} from './integrations.mjs'
+import {connectors,messagingSessions} from './integrations.mjs'
 import {mcpClient} from './mcp.mjs'
 import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
@@ -58,9 +58,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const launch=secret(),session=secret()
   const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
     env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
-  let bot,book
+  let bot,book,messaging
   const sensitive=value=>typeof value==='string'&&
-    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value))
+    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value)||!!messaging?.contains(value))
   const local={
     sensitive,
     integrations:localOnly?{}:connectors(env,transport),
@@ -77,7 +77,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     partial.set(id,{claim,text:sensitive(text)?'':text,count})
     streamVersion++
   }
-  const connections=Object.fromEntries(Object.entries(local.integrations).map(([key,{target,write}])=>[key,{target,write}]))
   const capabilities={onProgress,sensitive,patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const candidateConfig=configFor(env)
   const fixed=localOnly&&candidateConfig&&!loopback(candidateConfig.url)?null:candidateConfig
@@ -92,7 +91,18 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     config=fixed || (saved?fromLocal(saved):null)
   }catch(error){store.close();throw error}
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,...(config?.scope?[config.scope]:[]),workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const exit=new AbortController(),jobs=new Map()
+  messaging=messagingSessions({
+    sessions:local.integrations,transport,signal:exit.signal,
+    idle:()=>!jobs.size&&!store.queue().runs.length,
+    stopped:()=>store.queue().stopped,
+    blocked:token=>sensitive(token)||JSON.stringify(store.read()).includes(token),
+    changed:()=>{streamVersion++}
+  })
+  const destination=()=>{
+    const connections=messaging.view()
+    return createHash('sha256').update(JSON.stringify([config?.url,config?.model,...(config?.scope?[config.scope]:[]),workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  }
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -100,7 +110,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         finish(r,'interrupted','Model or local folder changed. Review and reschedule manually.')
     })
   }
-  const exit=new AbortController(),jobs=new Map()
   let failures=0,windowStart=performance.now()
   let origin,cookie,closed=false,probe=null
   function wake() {
@@ -109,7 +118,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     for(const [id,control] of jobs) {
       if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
     }
-    if(state.stopped){probe?.abort();bot?.cancelCheck();return}
+    if(state.stopped){probe?.abort();bot?.cancelCheck();messaging.cancel();return}
     for (const r of state.runs.reverse()) {
       if(jobs.size>=2) break
       if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
@@ -166,10 +175,19 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style,onboarded,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,onboarded,skills,
           providers:book.view(),bases,account:config?.account,review:destination(),providerLabel:config?.label,base:config?.base,executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections:messaging.view(),browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
+      if(data.type==='connectMessaging'||data.type==='disconnectMessaging'){
+        check(!localOnly,'External integrations disabled.',403)
+        await messaging.configure(data)
+        return json(200,{ok:true})
+      }
+      if(data.type==='connectTelegram'||data.type==='providerKey'){
+        const key=data.type==='connectTelegram'?data.token:data.key
+        check(typeof key!=='string'||!messaging.contains(key),'Use a separate token for this service.')
+      }
       if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
         check(!localOnly,'External integrations disabled.',403)
         await bot.configure(data)

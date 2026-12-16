@@ -1616,3 +1616,113 @@ test('decoded tool proposals cannot persist another provider credential',async t
   assert(!JSON.stringify(await c.state()).includes(key))
   assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(key))
 })
+
+test('session Discord checks bot and channel, pins approvals, clears on disconnect',async t=>{
+  const channel='123456789012345678',token='test-discord-token-private'
+  const calls=[]
+  const c=await client(t,{transport:async(url,opt)=>{
+    assert.equal(opt.redirect,'error')
+    assert.equal(opt.headers.Authorization,'Bot '+token)
+    calls.push([url,opt.method])
+    if(url.endsWith('/users/@me'))return Response.json({id:'564738291012345678',bot:true})
+    if(url.endsWith('/channels/'+channel))return Response.json({id:channel,type:0,guild_id:'474738291012345678'})
+    assert.equal(url,'https://discord.com/api/v10/channels/'+channel+'/messages')
+    assert.deepEqual(JSON.parse(opt.body),{content:'Hello',allowed_mentions:{parse:[]}})
+    return Response.json({id:'52',channel_id:channel,content:'Hello'})
+  }})
+  const connect={type:'connectMessaging',service:'discord',token,channel}
+  const disconnect={type:'disconnectMessaging',service:'discord'}
+  const before=await c.state()
+  await c.action(connect)
+  assert.deepEqual(calls.map(c=>c[1]),['GET','GET'])
+  const after=await c.state()
+  assert.equal(after.connections.discord.target,channel)
+  assert.equal(after.connections.discord.session,true)
+  assert.notEqual(after.review,before.review)
+  assert.equal((await c.post('/action',{type:'run',goal:'/discord Hi',review:before.review})).status,409)
+  assert.equal((await c.post('/action',{type:'run',goal:'/save '+token})).status,400)
+  assert.equal((await c.post('/action',{type:'providerKey',key:token})).status,400)
+  assert.equal((await c.post('/action',{type:'connectTelegram',token,owner:'4'})).status,400)
+  const id=await c.action({type:'run',goal:'/discord Hello',review:after.review})
+  const r=await c.until(id,'approval')
+  assert.equal((await c.post('/action',disconnect)).status,409)
+  assert.equal(calls.length,2)
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  await c.until(id,'completed')
+  assert.equal(calls.length,3)
+  assert(!JSON.stringify(await c.state()).includes(token))
+  assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(token))
+  await c.action(disconnect)
+  assert.deepEqual((await c.state()).connections,{})
+  await c.action(connect)
+  assert.notEqual((await c.state()).review,after.review)
+})
+
+test('WhatsApp session verifies only the sender, requires consent, approval and private configuration',async t=>{
+  const token='private-test-whatsapp-token',phoneId='10987654321',to='12025550123'
+  const calls=[]
+  const c=await client(t,{transport:async(url,opt)=>{
+    calls.push(opt.method)
+    assert.equal(opt.headers.Authorization,'Bearer '+token)
+    if(opt.method==='GET'){
+      assert.equal(url,'https://graph.facebook.com/v23.0/'+phoneId+'?fields=id,display_phone_number')
+      return Response.json({id:phoneId,display_phone_number:'+1 202 555 0143'})
+    }
+    assert.equal(url,'https://graph.facebook.com/v23.0/'+phoneId+'/messages')
+    assert.equal(JSON.parse(opt.body).to,to)
+    return Response.json({messaging_product:'whatsapp',messages:[{id:'receipt'}]})
+  }})
+  const data={type:'connectMessaging',service:'whatsapp',phoneId,to,token,consent:true}
+  for(const invalid of [{phoneId:'bad'},{to:'+1'},{consent:false},{token:''},{service:'unknown'}]){
+    assert.equal((await c.post('/action',{...data,...invalid})).status,400)
+  }
+  assert.equal(calls.length,0)
+  await c.action(data)
+  const state=await c.state()
+  assert.equal(state.connections.whatsapp.sender,phoneId)
+  assert.equal(state.connections.whatsapp.target,to)
+  for(const approve of [false,true]){
+    const id=await c.action({type:'run',goal:'/whatsapp Update'})
+    const pending=await c.until(id,'approval')
+    assert.deepEqual(calls,['GET'])
+    await c.action({type:'decision',id,request:pending.pending.id,approve})
+    await c.until(id,approve?'completed':'denied')
+  }
+  assert.deepEqual(calls,['GET','POST'])
+  const stored=readFileSync(join(c.folder,'workspace.json'),'utf8')
+  for(const value of [to,phoneId,token])assert(!stored.includes(value))
+  assert(!JSON.stringify(await c.state()).includes(token))
+  c.close()
+  assert.deepEqual((await (await client(t,{folder:c.folder})).state()).connections,{})
+})
+
+test('session messaging respects local-only, server-managed destinations, verification failure and stop',async t=>{
+  const token='discord-opaque-test-key',channel='123456789012345678'
+  const config={type:'connectMessaging',service:'discord',token,channel}
+  for(const [env,status] of [[{NOTX_LOCAL_ONLY:'1'},403],[{NOTX_DISCORD_TOKEN:token,NOTX_DISCORD_CHANNEL:channel},409]]){
+    let calls=0
+    const c=await client(t,{env,transport:()=>{calls++}})
+    assert.equal((await c.post('/action',config)).status,status)
+    assert.equal(calls,0)
+  }
+  for(const fixture of [{bot:false},{bot:true,id:'123456789012345678',token}]){
+    const c=await client(t,{transport:async()=>Response.json(fixture)})
+    const result=await c.post('/action',config)
+    assert.equal(result.status,502)
+    assert(!(await result.text()).includes(token))
+    assert.deepEqual((await c.state()).connections,{})
+  }
+  const ready=Promise.withResolvers(),proceed=Promise.withResolvers()
+  const c=await client(t,{transport:async()=>{
+    ready.resolve()
+    await proceed.promise
+    return Response.json({bot:true,id:'123456789012345678'})
+  }})
+  const pending=c.post('/action',config)
+  await ready.promise
+  await c.action({type:'stop'})
+  await c.action({type:'resume'})
+  proceed.resolve()
+  assert.equal((await pending).status,409)
+  assert.deepEqual((await c.state()).connections,{})
+})
