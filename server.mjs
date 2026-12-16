@@ -15,12 +15,17 @@ import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
 import {openBrowser} from './launch.mjs'
+import {film,serveFilm} from './media.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
 const files=new Map([
   ['/', ['app/home.html','text/html; charset=utf-8']],
   ['/ui.js',['app/ui.js','text/javascript; charset=utf-8']],
   ['/ui.css',['app/ui.css','text/css; charset=utf-8']],
+  ['/inter.woff2',['assets/fonts/inter-latin-wght-normal.woff2','font/woff2']],
+  ['/instrument.woff2',['assets/fonts/instrument-serif-latin-400-italic.woff2','font/woff2']],
+  ['/poster.webp',['assets/film/after-dark.webp','image/webp']],
+  ['/film.en.vtt',['assets/film/after-dark.en.vtt','text/vtt; charset=utf-8']],
   ['/notx.webp',['assets/notx.webp','image/webp']]
 ])
 const secret=()=>randomBytes(32).toString('base64url')
@@ -145,6 +150,11 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
       check(req.headers.host===origin.slice(7),'Loopback only.',403)
       if(req.headers.origin) check(req.headers.origin===origin,'Origin rejected.',403)
+      const signedIn=req.headers.cookie?.split(/; */).includes(cookie)
+      if(req.url==='/after-dark.mp4'&&['GET','HEAD'].includes(req.method)){
+        check(signedIn,'Open the private URL printed by NotX.',401)
+        return await serveFilm(req,res)
+      }
       const file=files.get(req.url)
       if(req.method==='GET' && file) {
         const bytes=fs.readFileSync(path.join(root,file[0]))
@@ -168,7 +178,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/')
         return json(200,{ok:true})
       }
-      check(req.headers.cookie?.split(/; */).includes(cookie),'Open the private URL printed by NotX.',401)
+      check(signedIn,'Open the private URL printed by NotX.',401)
       if(req.method==='GET'&&req.url==='/state') {
         const tag=store.version()+'-'+bot.state+'-'+streamVersion
         res.setHeader('X-Workspace-Version',tag)
@@ -370,6 +380,7 @@ export async function runCli() {
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)
       if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
+      check(fs.statSync(film).size>0,'The product film is missing.')
       for(const [name] of files.values())fs.accessSync(path.join(root,name))
       const folder=opts.folder||opts.env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web')
       const file=path.join(folder,'workspace.json')

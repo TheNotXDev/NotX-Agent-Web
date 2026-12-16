@@ -1738,3 +1738,30 @@ test('opt-in launcher prefers Chrome, falls back to Windows default and never sh
   assert.deepEqual(browserCommand(url,'linux'),['xdg-open',[url]])
   assert.throws(()=>browserCommand('https://example.com'))
 })
+
+test('the local product film supports authenticated seeking, HEAD and caption playback',async t=>{
+  const app=await start({folder:temp(t),port:0,env:{NOTX_LOCAL_ONLY:'1'}})
+  t.after(app.close)
+  const url=app.origin+'/after-dark.mp4'
+  assert.equal((await fetch(url)).status,401)
+  const login=await fetch(app.origin+'/login',{method:'POST',headers:{origin:app.origin,'x-notx':'web','content-type':'application/json'},body:JSON.stringify({key:app.url.split('#')[1]})})
+  const cookie=login.headers.get('set-cookie').split(';')[0]
+  assert.equal((await fetch(url,{headers:{cookie,origin:'https://other.invalid'}})).status,403)
+  const head=await fetch(url,{method:'HEAD',headers:{cookie}})
+  assert.equal(head.headers.get('content-type'),'video/mp4')
+  const size=Number(head.headers.get('content-length'))
+  assert(size>1000000)
+  const range=range=>fetch(url,{headers:{cookie,range}})
+  const first=await range('bytes=0-15')
+  assert.equal(first.status,206)
+  assert.equal(first.headers.get('content-range'),'bytes 0-15/'+size)
+  assert.equal(Buffer.from(await first.arrayBuffer()).subarray(4,8).toString(),'ftyp')
+  const last=await range('bytes=-20')
+  assert.equal((await last.arrayBuffer()).byteLength,20)
+  for(const input of ['bytes=99999999999-','bytes=15-2','bytes=-0','bytes=1-3,5-7','bytes=-']){
+    const res=await range(input)
+    assert.equal(res.status,416)
+    assert.equal(res.headers.get('content-range'),'bytes */'+size)
+  }
+  assert.match(await (await fetch(app.origin+'/film.en.vtt')).text(),/^WEBVTT/)
+})
