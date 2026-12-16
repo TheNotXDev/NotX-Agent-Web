@@ -32,9 +32,9 @@ async function client(t,options={}) {
     return body.id
   }
   const state=async()=> (await fetch(origin+'/state',{headers})).json()
-  async function until(id,status) {
+  async function until(id,status,attempts=120) {
     let run
-    for(let i=0;i<120;i++) {
+    for(let i=0;i<attempts;i++) {
       run=(await state()).runs.find(r=>r.id===id)
       if(run.status===status)return run
       await wait(30)
@@ -1242,4 +1242,19 @@ test('configured credentials from local files or model answers never enter run h
   await c.until(await c.action({type:'run',goal:'Question'}),'failed')
   assert(!JSON.stringify(await c.state()).includes(secret))
   assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(secret))
+})
+
+if(process.env.NOTX_TEST_OBSCURA) test('live Node browser approval and public snapshot',async t=>{
+  const env={NOTX_OBSCURA:process.env.NOTX_TEST_OBSCURA,NOTX_BROWSER_ORIGINS:'https://example.com'}
+  const c=await client(t,{env})
+  const id=await c.action({type:'run',goal:'/browse https://example.com/'})
+  const {pending}=await c.until(id,'approval')
+  assert.equal(pending.name,'browse')
+  assert.equal(pending.input,'https://example.com/')
+  await c.action({type:'decision',id,request:pending.id,approve:true})
+  const run=await c.until(id,'completed',800)
+  assert.match(run.answer,/^Untrusted page text\nURL: https:\/\/example\.com\/\n/)
+  assert.match(run.answer,/Example Domain/)
+  assert.equal(run.usage.modelCalls,0)
+  assert.equal(run.private,true)
 })

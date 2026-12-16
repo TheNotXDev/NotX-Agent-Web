@@ -222,3 +222,7 @@ Added mobile drawer keyboard focus and escape handling, accessible names, strong
 ## Release gate — BLOCKED
 
 P02 is certified only at the head recorded above. Do not transfer results to this candidate. R09 is the primary package under final review. Final head, tests and CI should be read from Git and the corresponding Actions runs. Outstanding external verification includes N12 public navigation, native platform jobs, Termux, WSL2, iOS, VPS and service credentials. Keep PR #4 open. See docs/RELEASE_REVIEW.md.
+
+### N12 and R09 recheck
+
+At c4fb2fe71008a4a1e41bc914fbc878bce7c65dcb all 32 jobs passed (push 49720680785/49720680786, PR 49720685597/49720685625). Both distributions uploaded. After workspace recovery, compared all 57 tracked files against Git, reran 73 Node and 30 Python tests, Linux launcher and five Chromium widths successfully. Added a separate live public Node browser check to the pinned Linux workflow. Its local protocol fixture passed. Only a successful live job can establish public navigation.

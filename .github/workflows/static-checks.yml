@@ -97,6 +97,8 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/obscura"
           chmod +x "$RUNNER_TEMP/obscura/obscura" "$RUNNER_TEMP/obscura/obscura-worker"
           "$RUNNER_TEMP/obscura/obscura" --version
+      - name: Verify the Node approval flow with public navigation
+        run: NOTX_TEST_OBSCURA="$RUNNER_TEMP/obscura/obscura" node --test --test-name-pattern="live Node browser" tests/node.test.mjs
       - name: Start Obscura CDP server
         shell: bash
         run: |
