@@ -114,7 +114,7 @@ Requires P08 and N18. When model setup is missing, web runs with zero actions an
 
 ## N09 — VERIFIED_COMPLETE
 
-Requires P16. Loopback Streamable HTTP JSON subset with allowlisted tools, explicit approval, cancellation, size and time bounds. npm test passed 58/58 including a protocol fixture. Subsequent V9 checks include a real loopback SDK server. Next is N10.
+Requires P16. Loopback Streamable HTTP JSON subset with allowlisted tools, explicit approval, cancellation, size and time bounds. npm test passed 58/58 including a protocol fixture. Subsequent acceptance checks include a real loopback SDK server. Next is N10.
 
 ## N10 — IMPLEMENTED
 
@@ -187,9 +187,9 @@ Requires P07, P13 and P14. Project and conversation deletion prune drafts and at
 ## Platform checks
 
 - R01 BLOCKED. Android Termux device unavailable. Added a portable platform check.
-- R02 VERIFIED_COMPLETE for the Windows x64 CI scope at a1c9d34. See V9 evidence below.
+- R02 VERIFIED_COMPLETE for the Windows x64 CI scope at a1c9d34. See native acceptance evidence below.
 - R03 BLOCKED. Linux x64 Node 24.22.3 passed sh -n start.sh and node tests/platform.mjs. WSL2 unavailable.
-- R04 VERIFIED_COMPLETE for the ARM and Intel CI scope at a1c9d34. See V9 evidence below.
+- R04 VERIFIED_COMPLETE for the ARM and Intel CI scope at a1c9d34. See native acceptance evidence below.
 - R05 BLOCKED. Added dynamic viewport and safe area support. Chromium widths do not verify Safari or physical iOS devices.
 - R06 BLOCKED. Documented SSH loopback deployment. Local origin, health and authentication checks passed. No independent VPS or SSH tunnel was tested.
 
@@ -241,11 +241,11 @@ Commit 6c8052435e11aad1ce429cc162dcc07a033aecf8 passed 32/32 jobs, push 49721479
 
 R09 follow-up shares exact-value credential checks across web and session bot inputs. A fixture verifies that rejected credentials do not enter API state or the workspace file and ordinary messages still work. Local offline install, 76 Node tests, 30 Python tests, static and protected checks, isolated package startup and five Chromium widths passed. No live messaging. Verify fresh Actions runs for this change. Release remains blocked on the outstanding environments, service verification and review scope.
 
-## V9 native acceptance
+## Native platform acceptance
 
 Rechecked 81f9eb6, all four workflows passed 32/32. R09 remains primary. Expanded R02/R04 to test package installation into a path containing spaces, launcher, private login, shutdown and terminal child cancellation. Added the full Intel Node 24 suite and an N12 live Selenium fixture field check without submission. Linux package and targeted cancellation checks passed. Await native and browser CI.
 
-### V9 reconciliation
+### Work-package reconciliation
 
 a1c9d347af03a2f152093c4328e35e96ffd41742 passed 32/32 (49724014889, 49724014790, 49724021959, 49724021967). R02 and R04 cover native offline installations with spaces, platform launchers, application login, file replacement, backup, restore, cancellation, cleanup and shutdown. ARM and Windows ran Node 22/24 and Intel ran Node 24. Native Obscura checks passed. Linux public Node tests verified navigation and filling a Selenium demonstration field without submission. This supersedes the earlier N12 form gap.
 
@@ -260,4 +260,4 @@ N09 verified for the documented loopback JSON profile via Python MCP SDK 1.29.0 
 
 R09 remains primary. The counts distinguish package evidence from release certification. Live delivery, stronger model evaluation, device checks and release-level review remain open. Verify each new head separately in Actions.
 
-V9 local candidate checks passed on Linux x64 Node 24.22.3. Offline install, 80 Node tests with zero skips, 30 Python tests, static, protected workspace, doctor, launcher, native install, benchmark, package and five Chromium widths including touch and rotation. npm audit reported zero production advisories. Inspected the 23 package paths. Regular and streaming SmolLM2 returned 82 and 62 tokens despite the one-word request. This remains transport evidence only.
+Local release candidate checks passed on Linux x64 Node 24.22.3. Offline install, 80 Node tests with zero skips, 30 Python tests, static, protected workspace, doctor, launcher, native install, benchmark, package and five Chromium widths including touch and rotation. npm audit reported zero production advisories. Inspected the 23 package paths. Regular and streaming SmolLM2 returned 82 and 62 tokens despite the one-word request. This remains transport evidence only.

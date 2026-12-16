@@ -27,7 +27,7 @@ This is an internal defensive review of the feature branch. Release remains bloc
 - Installation requires no third-party production npm packages. Native Obscura, model servers and test dependencies are separate components with independent update requirements.
 - Fixtures cover external services without live credentials. No provider account, live bot delivery, physical mobile device or remote host is certified here.
 
-## V9 review register
+## Final acceptance review register
 
 | Severity | Evidence and consequence | Remediation and verification |
 | --- | --- | --- |
