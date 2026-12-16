@@ -1,3 +1,5 @@
+> **Historical verification log:** The older Python-bridge entries below describe earlier development snapshots, not the standalone Node application. For current implementation and acceptance, see [PROGRESS.md](PROGRESS.md) and [docs/RELEASE_REVIEW.md](docs/RELEASE_REVIEW.md).
+
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:724a46112607111c08cdb7c8b2402aa88fa1de613d95c08de2d2aad37b00b9c4 -->

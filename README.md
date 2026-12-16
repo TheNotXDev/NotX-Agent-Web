@@ -1,10 +1,58 @@
-# NotX Web
+<p align="center"><img src="assets/notx-readme-banner.webp" alt="NotX Web" width="780"></p>
 
-**You set the goal. I’ll find my path.**
+# NotX Agent Web
 
-One local Node.js process, one private workspace per OS account. No shared database, hosting subscription, public tunnel, Python runtime or third-party npm packages required. This repository includes an older Python bridge in parallel. Use the Node launchers below for the new app.
+**You set the goal. I'll find my path.**
 
-[हिंदी में इंस्टॉल और पहला रन](QUICKSTART-HI.md)
+NotX is an independent, local-first AI agent workspace. It brings a browser interface, configurable AI models, structured planning, approved local tools and execution history together in a single Node.js application. It is designed for people who want to move from a conversation to a concrete outcome while retaining control over local actions and data.
+
+> **Development preview — 0.3.0-rc.1.** This is not a certified production release. The acceptance register currently records 30 of 51 packages verified within their documented scope, 13 implemented with acceptance still pending, and 8 blocked by external environments or accounts. See [progress](PROGRESS.md) and [release review](docs/RELEASE_REVIEW.md). The runtime snapshot at [1446a8a](https://github.com/TheNotXDev/NotX-Agent-Web/commit/1446a8a520cc749c5ecd09e33e99b6f508c3f7fa) passed all 32 push/PR CI jobs; the sampled Linux Node 22 job passed 94/94 Node tests. These are historical exact-commit results, not a claim that every live provider or device works.
+
+[Quick start](#start) · [Hindi installation guide](QUICKSTART-HI.md) · [Saved providers](#saved-providers) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [CI](https://github.com/TheNotXDev/NotX-Agent-Web/actions)
+
+## What NotX does
+
+| Capability | How it works |
+| --- | --- |
+| AI conversation and planning | Connect a supported model, submit an objective and review structured steps, tool proposals and results. Model compliance varies. |
+| Provider selection | Save up to 16 provider configurations per local profile; select a model without automatically sending inference requests. Session API keys are not saved in workspace history. |
+| Local productivity | Calculate, summarize text extractively, count text statistics, manage notes, projects and tasks without a model. |
+| Approved tools | Optional trusted file access, source search and patching, terminal actions, browser navigation and allowlisted MCP calls. Review exact actions before approval. |
+| Automation | Bounded runs, daily/weekly schedules while the server is available, cancellation and explicit review of interrupted work. |
+| Integrations | Optional Telegram and approved outbound GitHub, Discord and WhatsApp Business actions. Live service acceptance is incomplete. |
+| Privacy and recovery | Loopback-only service, private session login, separate profiles, local history, encrypted backup/restore and optional strict local-only mode. |
+
+## How it works
+
+```mermaid
+flowchart TD
+    U["User enters an objective"] --> R["NotX local Node runtime"]
+    R --> L["Built-in local action"]
+    R --> M["Selected AI model"]
+    M --> P["Answer or validated tool proposal"]
+    P --> A["Operator reviews required approval"]
+    A --> T["Enabled local tool"]
+    T --> V["Inspect actual result"]
+    V --> H["Local run history"]
+    L --> H
+    P --> H
+```
+
+The browser is served by the same local Node process. No separate terminal product, hosted backend or shared cloud database is required. A compatible external model receives only the context selected for its requests; a local model server is optional and is not bundled. Approved actions are limited by enabled capabilities, runtime budgets and the operator's OS permissions. NotX does not provide arbitrary desktop control or a general OS sandbox. A model's claim of success must be checked against actual results.
+
+## Supported environments
+
+| Environment | Acceptance scope |
+| --- | --- |
+| Windows, macOS | Native CI launcher, installation and runtime checks passed on the tested versions. |
+| Linux | Local and CI checks passed. |
+| WSL2, Android Termux | Installation guidance available; actual environment acceptance pending. |
+| iPhone / iPad | Private browser client, not a native runtime; physical-device acceptance pending. |
+| Private VPS | Loopback and private SSH forwarding design; authorized remote-host acceptance pending. |
+
+## Before you start
+
+Use a trusted machine and a private workspace. Node.js 22.13 or newer is required; Node 22 or 24 LTS is recommended. No model API key is required for the first offline run. Do not enter secrets in conversations or share the private launch URL. Start with read-only or built-in actions and enable optional access only when needed.
 
 ## Start
 
@@ -42,7 +90,9 @@ Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run h
 
 ## Optional AI and internet
 
-Copy `.env.example` to `.env` and edit it locally. Restrict file access to your OS account. Restart after changes. No external requests are required by the default installation. A model is **not bundled**. For offline natural language work, install and start an OpenAI-compatible model server locally with its model weights downloaded. Set NOTX_API_BASE to its base URL ending in /v1, and NOTX_MODEL to its actual model name. The app appends /chat/completions. For a remote endpoint use HTTPS, add NOTX_API_KEY if required, and check provider costs. Choose Providers → Test connection. Each model turn can send the objective, inserted text, up to eight selected earlier completed turns and approved context. Start a new conversation before switching providers if you want a clean context.
+For multiple saved connections use the [Saved providers](#saved-providers) guide below. The following environment-variable setup is the legacy single-connection option.
+
+Copy `.env.example` to `.env` and edit it locally. Restrict file access to your OS account. Restart after changes. No external requests are required by the default installation. A model is **not bundled**. For offline natural language work, install and start an OpenAI-compatible model server locally with its model weights downloaded. Set NOTX_API_BASE to its base URL ending in /v1, and NOTX_MODEL to its actual model name. The app appends /chat/completions. For a remote endpoint use HTTPS, add NOTX_API_KEY if required, and check provider costs. Choose Providers → Test connection. Each model turn can send the objective, inserted text, up to eight selected earlier completed turns and approved context. Use a new conversation when you want a clean context; the saved-provider system also scopes history by connection and model.
 
 The model can answer directly or propose one tool at a time using a JSON object with name and input. NotX validates tool names, checks permissions and feeds back results and bounded errors. A run snapshots operator-configured budgets at first dispatch; tool actions (including requests awaiting approval), model requests (including retries) and active execution time are tracked across approval phases. Waiting for the operator does not consume active time or reset limits. Active time uses a monotonic process clock; stalled provider calls or response streams cannot hold an execution slot beyond the active timeout. Two runs can execute at once. A final model response is permitted after the last tool if model-request and time budgets remain. Completion still requires checking the actual result; a model answer is not proof of goal acceptance. Pending permissions expire on restart. The first unexecuted proposal may offer Request fresh review in the same workspace. Check all other interrupted actions for side effects before retrying.
 
@@ -119,7 +169,7 @@ Enable source changes separately with `--patch path/to/trusted/source`. Use a cl
 
 ### Local inference
 
-In Providers, select OpenAI compatible for llama.cpp or Ollama native for a local Ollama server. Enter the exact model name and port. Choose Answers only for smaller models that do not reliably follow tool instructions. The web interface probes loopback before saving. A successful probe only establishes that the endpoint answered. The optional live smoke test is `node tests/local-model.mjs openai 18766 smol` for an already-running server on that port with model alias smol. It uses temporary storage, answers only and a 256-token output cap.
+In Providers, select OpenAI compatible for llama.cpp or Ollama native for a local Ollama server. Enter the exact model name and port. Choose Answers only for smaller models that do not reliably follow tool instructions. The legacy local-model setup probes loopback before saving; saved-provider configurations can instead be saved without a network request. A successful probe only establishes that the endpoint answered. The optional live smoke test is `node tests/local-model.mjs openai 18766 smol` for an already-running server on that port with model alias smol. It uses temporary storage, answers only and a 256-token output cap.
 
 ### Trusted MCP
 
@@ -181,3 +231,21 @@ Up to 16 configurations per profile. Use different keys per connection. Keys exp
 - [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create), [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai), [OpenRouter](https://openrouter.ai/docs/quickstart), [Groq](https://console.groq.com/docs/openai), [DeepSeek](https://api-docs.deepseek.com/), custom compatible APIs and [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) use chat completions. Streaming expects SSE and usage support where available.
 - [Claude Messages](https://platform.claude.com/docs/en/api/messages/create) uses native system messages, API key headers, text blocks and SSE. [Ollama](https://docs.ollama.com/api/chat) uses native chat, tags and NDJSON.
 - Tool proposals use NotX's validated JSON text protocol. Native vendor function calls, multimodal content, reasoning blocks and OAuth are outside this profile. Model-specific endpoints, capabilities, stream options and prices vary. Remote presets are fixture-tested, not live-certified. No automatic fallback.
+
+## Develop and verify
+
+From a trusted source checkout, use:
+
+```sh
+npm ci --offline --ignore-scripts --no-audit
+npm run doctor
+npm test
+node tests/platform.mjs
+npm run test:native
+```
+
+The optional legacy bridge has its own Python tests. Browser and distribution checks run in [GitHub Actions](https://github.com/TheNotXDev/NotX-Agent-Web/actions). See [contribution guidance](CONTRIBUTING.md) for test scope and reporting expectations. No package has been published to npm.
+
+## Project status and licensing
+
+Development continues in the public repository. The main branch exposes the current development preview, not a stable release. Check the [acceptance register](PROGRESS.md) before relying on a capability. The project-wide open-source license has not yet been selected by the rights holder. Public source visibility is not a grant of permission to redistribute or relicense code or assets. Separately licensed third-party components retain their existing license terms. See [security guidance](SECURITY.md) for responsible issue handling.
