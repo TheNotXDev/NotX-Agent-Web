@@ -57,7 +57,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const launch=secret(),session=secret()
   const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
     env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
-  const sensitive=value=>typeof value==='string'&&credentials.some(token=>value.includes(token))
+  let bot
+  const sensitive=value=>typeof value==='string'&&
+    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value))
   const local={
     sensitive,
     integrations:localOnly?{}:connectors(env,transport),
@@ -98,7 +100,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   }
   const exit=new AbortController(),jobs=new Map()
   let failures=0,windowStart=performance.now()
-  let bot,origin,cookie,closed=false,probe=null
+  let origin,cookie,closed=false,probe=null
   function wake() {
     if(closed)return
     const state=store.queue()
@@ -258,7 +260,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     })
     origin='http://127.0.0.1:'+server.address().port
     cookie='notx_'+server.address().port+'='+session
-    bot=localOnly?{state:'Local only',mode:'disabled',cancelCheck(){}}:telegramManager(store,env,wake,exit.signal,transport)
+    bot=localOnly?{state:'Local only',mode:'disabled',cancelCheck(){}}:telegramManager(store,env,wake,exit.signal,transport,sensitive)
   } catch(e){store.close();throw e}
   const tick=setInterval(wake,750)
   function close() {

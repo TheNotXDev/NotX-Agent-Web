@@ -33,7 +33,7 @@ export function receive(s,update,owner) {
 
 const validOwner=value=>typeof value==='string' && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value))
 
-export function startBot(store,env,wake,signal,transport=fetch) {
+export function startBot(store,env,wake,signal,transport=fetch,protectedValue=()=>false) {
   const token=env.TELEGRAM_BOT_TOKEN,owner=env.TELEGRAM_OWNER_ID
   const status={state:'Not configured'}
   if(!token&&!owner)return status
@@ -67,7 +67,7 @@ export function startBot(store,env,wake,signal,transport=fetch) {
         if(signal.aborted)return
         if(store.queue().stopped)break
         const message=update.message?.text
-        const sensitive=typeof message==='string'&&[token,env.NOTX_API_KEY,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN].some(key=>key&&message.includes(key))
+        const sensitive=typeof message==='string'&&(protectedValue(message)||[token,env.NOTX_API_KEY,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN].some(key=>key&&message.includes(key)))
         const reply=store.change(s=>receive(s,sensitive?{update_id:update.update_id}:update,owner))
         wake()
         if(reply && !signal.aborted) await send(reply)
@@ -90,12 +90,13 @@ export function startBot(store,env,wake,signal,transport=fetch) {
 }
 
 // A browser connection lasts only for this process. The token never enters the store.
-export function telegramManager(store,env,wake,signal,transport=fetch) {
+export function telegramManager(store,env,wake,signal,transport=fetch,protectedValue=()=>false) {
   const fixed=!!(env.TELEGRAM_BOT_TOKEN||env.TELEGRAM_OWNER_ID)
-  let client=startBot(store,env,wake,signal,transport)
-  let controller,checking=null
+  let client=startBot(store,env,wake,signal,transport,protectedValue)
+  let controller,sessionToken,checking=null
   return {
     get state(){return client.state},
+    containsToken(value){return !!sessionToken&&value.includes(sessionToken)},
     cancelCheck(){checking?.abort()},
     get mode(){return fixed?'environment':controller?'session':'off'},
     async configure(data) {
@@ -105,6 +106,7 @@ export function telegramManager(store,env,wake,signal,transport=fetch) {
         check(controller,'Telegram is not connected.',409)
         controller.abort()
         controller=null
+        sessionToken=undefined
         client={state:'Not configured'}
         store.change(s=>{
           for(const r of s.runs) if(r.source==='telegram') {
@@ -121,6 +123,7 @@ export function telegramManager(store,env,wake,signal,transport=fetch) {
       const {token,owner}=data
       check(validOwner(owner),'Enter your positive numeric Telegram user ID.')
       check(typeof token==='string'&&/^\d{1,16}:[\w-]{15,150}$/.test(token),'Check the bot token format.')
+      sessionToken=token
       checking=new AbortController()
       const verification=AbortSignal.any([signal,checking.signal,AbortSignal.timeout(10000)])
       try {
@@ -133,13 +136,16 @@ export function telegramManager(store,env,wake,signal,transport=fetch) {
         check(!verification.aborted&&!store.read().stopped,'Connection cancelled.',409)
         const pending=new AbortController()
         client=startBot(store,{TELEGRAM_BOT_TOKEN:token,TELEGRAM_OWNER_ID:owner},wake,
-          AbortSignal.any([signal,pending.signal]),transport)
+          AbortSignal.any([signal,pending.signal]),transport,protectedValue)
         controller=pending
       } catch(e) {
         if(checking.signal.aborted||e.status===409)check(false,'Connection cancelled.',409)
         if(e.status===400)check(false,'Telegram did not verify this bot.',400)
         check(false,'Telegram unavailable. Check your internet connection and bot settings.',502)
-      } finally {checking=null}
+      } finally {
+        checking=null
+        if(!controller)sessionToken=undefined
+      }
     }
   }
 }

@@ -136,9 +136,9 @@ Requires P06. Profile-scoped projects now track up to 50 tasks each, a prerequis
 
 Requires P06 and P16. One validated short UTF-8 text attachment per immediate browser run, separated from commands. Model outputs for attachment requests cannot dispatch tools. Deletion removes the attachment only. npm test passed 63/63. Next is N12.
 
-## N12 — BLOCKED
+## N12 — IMPLEMENTED
 
-Requires P16. Added explicit origin-reviewed Obscura 0.2.8 navigation, extraction and single-field interaction. npm test passed 64/64. Pinned binary verified by SHA-256. Controlled native loopback fixture verified navigation, fill, snapshot and shutdown. Public example.com via the Node client failed twice because Obscura rejected the environment proxy address. Production protections retained. Next independent package is N13.
+Requires P16. Added explicit origin-reviewed Obscura 0.2.8 navigation, extraction and single-field interaction. npm test passed 64/64. Pinned binary verified by SHA-256. Controlled native loopback fixture verified navigation, fill, snapshot and shutdown. Public example.com via the Node client failed twice because Obscura rejected the environment proxy address. Production protections retained. Live Node public navigation subsequently passed in GitHub CI at 6c80524. See the recheck below. End-to-end form filling through the Node adapter remains unverified.
 
 ## N13 — IMPLEMENTED
 
@@ -221,7 +221,7 @@ Added mobile drawer keyboard focus and escape handling, accessible names, strong
 
 ## Release gate — BLOCKED
 
-P02 is certified only at the head recorded above. Do not transfer results to this candidate. R09 is the primary package under final review. Final head, tests and CI should be read from Git and the corresponding Actions runs. Outstanding external verification includes N12 public navigation, native platform jobs, Termux, WSL2, iOS, VPS and service credentials. Keep PR #4 open. See docs/RELEASE_REVIEW.md.
+P02 is certified only at the head recorded above. Do not transfer results to this candidate. R09 is the primary package under final review. Final head, tests and CI should be read from Git and the corresponding Actions runs. Outstanding verification includes the latest native platform jobs, Termux, WSL2, iOS, VPS and service credentials. Keep PR #4 open. See docs/RELEASE_REVIEW.md.
 
 ### N12 and R09 recheck
 
@@ -234,3 +234,9 @@ Verified staged bytes before publishing new files with exclusive hard links. Pre
 ### R09 attachment review and P09 retest
 
 Bound attachment submission to the reviewed model and origin and explicitly identify the attached file during resume. Initial validation-order regression fixed. npm test passed 75/75, Python passed 30/30 and distribution passed Linux startup, installation and five Chromium widths. Linux llama.cpp with SmolLM2 135M returned regular and streaming responses through the OpenAI-compatible answer-only path, with 82 and 62 output tokens and no retries. Both exceeded the requested one-word answer. This verifies transport and accounting only. Await fresh CI and the outstanding environments above.
+
+### N12, R02, R04 and R09 evidence
+
+Commit 6c8052435e11aad1ce429cc162dcc07a033aecf8 passed 32/32 jobs, push 49721479901 and 49721479920, PR 49721488157 and 49721488074. PR checkout ac34f81646be4ae9fd75d44c82ed05be45348727. Distribution artifacts 16964681584 and 16964681673. Both browser jobs passed the live Node approval, snapshot and isolation assertions with Obscura 0.2.8. Native launcher checks passed for Windows, Linux, Intel and ARM macOS. Intel ran the launcher and bridge subset, not the entire Node matrix.
+
+R09 follow-up shares exact-value credential checks across web and session bot inputs. A fixture verifies that rejected credentials do not enter API state or the workspace file and ordinary messages still work. Local offline install, 76 Node tests, 30 Python tests, static and protected checks, isolated package startup and five Chromium widths passed. No live messaging. Verify fresh Actions runs for this change. Release remains blocked on the outstanding environments, service verification and review scope.

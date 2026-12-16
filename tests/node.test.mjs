@@ -1291,3 +1291,24 @@ test('resuming an attachment requires review of its name and the model destinati
   await c.action({...resume,attachmentName:attachment.name})
   await c.until(id,'completed')
 })
+
+test('session bot and web requests share credential checks without persisting rejected text',async t=>{
+  const token='18:session-fixture-12345',key='fixture-connector-secret'
+  const c=await client(t,{env:{NOTX_API_KEY:key},transport:async url=>{
+    if(url.endsWith('/getMe'))return Response.json({ok:true,result:{id:18,is_bot:true}})
+    if(url.endsWith('/getUpdates'))return Response.json({ok:true,result:[key,token,'allowed'].map((text,i)=>({
+      update_id:10+i,message:{chat:{type:'private',id:42},from:{id:42},text:'/save '+text}
+    }))})
+    return Response.json({ok:true,result:true})
+  }})
+  await c.action({type:'connectTelegram',token,owner:'42'})
+  assert.equal((await c.post('/action',{type:'run',goal:'/save '+token})).status,400)
+  for(let i=0;i<80&&!(await c.state()).runs.length;i++)await wait(25)
+  const state=await c.state()
+  assert.deepEqual(state.runs.map(r=>r.goal),['/save allowed'])
+  for(const value of [key,token]){
+    assert(!JSON.stringify(state).includes(value))
+    assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(value))
+  }
+  await c.action({type:'disconnectTelegram'})
+})
