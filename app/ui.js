@@ -71,7 +71,7 @@ async function refresh(force=false) {
     thread=''
     if(!state.projects.some(p=>p.id===project))project='personal'
   }
-  render()
+  render(!force)
 }
 async function act(data) {
   const result=await api('/action',data)
@@ -279,7 +279,8 @@ function bindProviders(){
   }
 }
 
-function render() {
+let lastFormMarkup=''
+function render(background=false) {
   if(!state)return
   if(state.stopped)desktopOperation?.abort()
   const runs=state.runs.filter(r=>r.project===project)
@@ -297,6 +298,14 @@ function render() {
   $('lock').hidden=true
   $('shell').hidden=false
   $('title').textContent=page
+  // Every view has a top-level heading, including an open conversation.
+  if(page==='Overview') {
+    $('title').removeAttribute('role')
+    $('title').removeAttribute('aria-level')
+  } else {
+    $('title').setAttribute('role','heading')
+    $('title').setAttribute('aria-level','1')
+  }
   $('page').dataset.page=page
   $('welcome').hidden=!!state.onboarded
   $('returning').hidden=!state.onboarded
@@ -374,6 +383,11 @@ function render() {
       select('length','Detail',[['brief','Brief'],['balanced','Balanced'],['detailed','Detailed']])+
       '<button class="primary">Save style</button></form>')
   }
+  // Don't replace live form controls during unrelated background updates.
+  // Only compare markup derived from public state. Never copy typed keys.
+  const settings=page==='Providers'||page==='Settings'
+  if(background&&settings&&lastFormMarkup===view)return
+  lastFormMarkup=settings?view:''
   const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
   const focused=document.activeElement
   const restore=focused?.matches('.review textarea, #connect input, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
@@ -653,7 +667,7 @@ function integrationCards(){
     return '<section class="panel service"><div class="row"><span class="serviceIcon">'+icon(name)+'</span><h3>'+label+'</h3><div class="spacer"></div><span class="badge">'+escapeHTML(status)+'</span></div>'+body+'</section>'
   }
   const tg=state.telegramMode==='off'?
-    '<p>Send goals from your private chat and get replies. Approvals stay in the browser. Create a bot with <a target="_blank" rel="noreferrer noopener" href="https://t.me/BotFather">BotFather ↗</a>.</p>'+button('bot','Connect Telegram','','primary'):
+    '<p>Send goals from your private chat and get replies. Approvals stay in the browser. Create a bot with <a target="_blank" rel="noreferrer noopener" href="https://t.me/BotFather">BotFather<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>.</p>'+button('bot','Connect Telegram','','primary'):
     '<p>Send /help in your private chat. Review pending requests under Runs. Telegram uses the Personal project.</p>'+
     (state.telegramMode==='session'?button('unbot','Disconnect Telegram','','danger'):'<small>Managed by the server. Edit the Telegram settings in .env and restart.</small>')
   let html=title+intro+service('telegram','Telegram',state.telegram,tg)
@@ -698,6 +712,7 @@ $('serviceForm').onsubmit=async event=>{
   try{
     await act({...data,token:data.token.trim(),consent:!!data.consent,service:form.dataset.service,type:'connectMessaging'})
     $('serviceModal').close()
+    document.querySelector('[data-action="composeMessage"][data-id="'+form.dataset.service+'"]')?.focus()
     toast('Access verified for this session. No message sent.')
   }catch(e){$('serviceError').textContent=e.message}
   finally{$('serviceConnect').disabled=$('serviceCancel').disabled=false}
@@ -708,6 +723,10 @@ $('filmOpen').onclick=()=>{
   if(!player.hasAttribute('src')){
     player.poster='/poster.webp'
     player.src='/after-dark.mp4'
+  }
+  if(player.error) {
+    $('filmError').hidden=true
+    player.load()
   }
   if(player.ended)player.currentTime=0
   player.play().catch(()=>{}) // Native controls remain available.

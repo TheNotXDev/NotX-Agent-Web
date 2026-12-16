@@ -21,6 +21,8 @@ p,.sub{line-height:1.65;color:var(--quiet);margin:10px 0 16px;font-size:15px}
 p:last-child{margin-bottom:0}
 a{color:var(--red);text-underline-offset:3px}
 a:hover{color:white}
+a[target="_blank"] svg{width:.85em;height:.85em;margin-left:.2em;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#serviceForm :focus-visible,#botForm :focus-visible{outline-offset:2px}
 em{font:italic 400 1.2em/1 Instrument,Georgia,serif;color:var(--accent);letter-spacing:-.015em}
 small,.hint{font-size:13px;color:var(--quiet)}
 ::selection{background:#901227;color:white}
@@ -85,7 +87,7 @@ header b{font-size:15px;font-weight:560}
 #hero img{position:absolute;z-index:-1;right:-2%;height:100%;max-width:43%;object-fit:contain;mask-image:radial-gradient(ellipse 51% 53% at 52% 49%,black 52%,#000e 68%,transparent 99%)}
 .eyebrow{display:flex;align-items:center;gap:11px;text-transform:uppercase;color:#ff6576;margin:0 0 13px 4px}
 #hero p{max-width:445px;margin:11px 0 15px;font-size:15px}
-#filmOpen{gap:8px;font-size:13px;border-radius:25px;min-height:40px;padding:7px 14px;background:#ffffff07;border-color:#ffffff26}
+#filmOpen{gap:8px;font-size:13px;border-radius:25px;min-height:44px;padding:7px 14px;background:#ffffff07;border-color:#ffffff26}
 #filmOpen:hover{background:#242429}
 #filmOpen small{font-size:12px;border-left:1px solid #38383f;padding-left:10px;margin-left:4px}
 #filmOpen svg{width:15px}
@@ -165,6 +167,7 @@ dialog li{padding-left:4px;margin-bottom:9px}
 dialog label{margin:13px 0}
 dialog p{font-size:14px}
 dialog fieldset{margin:0;border:0;padding:0;min-width:0}
+dialog p:empty{display:none}
 dialog fieldset label:last-child{margin-bottom:0}
 dialog .row{justify-content:flex-end}
 .consent{display:flex;align-items:flex-start;gap:10px}
@@ -180,6 +183,7 @@ dialog .row{justify-content:flex-end}
 .iconButton svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 video{width:100%;display:block;aspect-ratio:9/16;max-height:calc(94dvh - 76px);background:black}
 #filmError{padding:14px}
+#movie:fullscreen{height:100%;max-height:none;object-fit:contain}
 
 @media(min-width:1500px){#page{padding-inline:52px}}
 @media(max-width:1099px){
