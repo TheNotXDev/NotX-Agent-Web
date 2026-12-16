@@ -1,3 +1,4 @@
+import {providerBook,bases,discover} from './providers.mjs'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -57,9 +58,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const launch=secret(),session=secret()
   const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
     env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
-  let bot
+  let bot,book
   const sensitive=value=>typeof value==='string'&&
-    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value))
+    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value))
   const local={
     sensitive,
     integrations:localOnly?{}:connectors(env,transport),
@@ -83,6 +84,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const budget=executionBudget(env)
   const store=openStore(folder)
   const fromLocal=m=>configFor({...env,NOTX_ANSWER_ONLY:m.answerOnly?'1':'0',NOTX_PROVIDER:m.adapter||'openai',NOTX_API_KEY:undefined,NOTX_API_BASE:'http://127.0.0.1:'+m.port+(m.adapter==='ollama'?'':'/v1'),NOTX_MODEL:m.name})
+  book=providerBook(store,localOnly,sensitive)
   const saved=store.read().local
   let config
   try{
@@ -90,7 +92,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     config=fixed || (saved?fromLocal(saved):null)
   }catch(error){store.close();throw error}
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,...(config?.scope?[config.scope]:[]),workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -163,7 +165,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         if(req.headers['x-workspace-version']===tag){res.writeHead(204);return res.end()}
         const {runs,projects,notes,stopped,style,onboarded,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,onboarded,skills,
-          executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
+          providers:book.view(),bases,account:config?.account,review:destination(),providerLabel:config?.label,base:config?.base,executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
           telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
@@ -176,11 +178,25 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
         check(!sensitive(value),'Remove credentials before saving.')
       }
-      if(['local','disconnect','probe'].includes(data.type)) {
+      if(['providerAdd','providerKey','providerUse','providerDelete','providerOff','providerDefault'].includes(data.type)){
+        check(!probe&&!jobs.size&&!store.read().runs.some(active),'Finish or cancel active and scheduled runs first.',409)
+        if(data.type==='providerOff'||data.type==='providerDefault'){
+          config=data.type==='providerDefault'?fixed:null
+          store.change(()=>{})
+        }else{
+          const selected=book.edit(data)
+          if(selected)config={...selected,...capabilities}
+          else if(data.id&&data.id===config?.account)config=null
+        }
+        return json(200,{ok:true})
+      }
+      if(config?.account&&['run','continueWithModel','probe','discover'].includes(data.type)||data.review!==undefined)
+        check(data.review===destination(),'Provider changed. Refresh and review the destination.',409)
+      if(['local','disconnect','probe','discover'].includes(data.type)) {
         check(!probe && !store.read().stopped,'Unavailable while stopped or busy.',409)
         const changeAllowed=()=>check(!fixed && !store.read().runs.some(active),'Finish outstanding runs and remove any model settings in .env first.',409)
         let candidate=config,settings
-        if(data.type!=='probe') {
+        if(!['probe','discover'].includes(data.type)) {
           changeAllowed()
           if(data.type==='disconnect'){
             store.change(s=>{delete s.local})
@@ -196,14 +212,24 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         check(candidate,'No model configured.')
         probe=new AbortController()
         try {
+          if(data.type==='discover'){
+            check(candidate.account,'Select a saved provider.')
+            const models=await discover(candidate,transport,AbortSignal.any([exit.signal,probe.signal,AbortSignal.timeout(15000)]))
+            probe.signal.throwIfAborted()
+            return json(200,{models})
+          }
           await complete(candidate,[{role:'user',content:'Reply with OK.'}],AbortSignal.any([exit.signal,probe.signal,AbortSignal.timeout(20000)]),transport)
           probe.signal.throwIfAborted()
+          if(candidate.account){book.status.set(candidate.account,'Connected');streamVersion++}
           if(settings) {
             changeAllowed()
             store.change(s=>{s.local=settings})
             config={...candidate,...capabilities}
           }
           return json(200,{ok:true})
+        } catch(error){
+          if(candidate.account){book.status.set(candidate.account,'Check failed');streamVersion++}
+          throw error
         } finally {probe=null}
       }
       const id=store.change(s=>{

@@ -1523,3 +1523,96 @@ test('native Ollama streaming requires a boolean completion marker and preserves
   assert.equal(await run(ndjson({done:false,message:{content:'Re'}},{done:true,message:{content:'ady'},prompt_eval_count:12,eval_count:2}),x=>usage=x),'Ready')
   assert.deepEqual(usage,{prompt_tokens:12,completion_tokens:2})
 })
+
+test('saved providers isolate keys and same-model history, require review and forget credentials on restart',async t=>{
+  const folder=temp(t),calls=[]
+  let fail=false
+  const c=await client(t,{folder,transport:async(url,opts)=>{
+    calls.push({url,...opts})
+    if(fail)return new Response(null,{status:401})
+    if(url.endsWith('/models'))return Response.json({data:[{id:'new-model'}]})
+    if(url.endsWith('/messages'))return Response.json({content:[{type:'text',text:'answer'}],stop_reason:'end_turn',usage:{input_tokens:7,output_tokens:1}})
+    return reply('answer')
+  }})
+  const keys=Array.from({length:9},(_,i)=>'synthetic-credential-'+i)
+  const ids=[]
+  let thread,last
+  for(const [i,kind] of ['Custom','Custom','Claude','Gemini','DeepSeek','Groq','OpenAI','OpenRouter'].entries()){
+    await c.action({type:'providerAdd',label:'provider '+i,kind,base:'https://fixture.invalid/v1',model:'shared'})
+    const id=(await c.state()).providers.at(-1).id
+    ids.push(id)
+    await c.action({type:'providerKey',id,key:keys[i]})
+    await c.action({type:'providerUse',id})
+    assert.equal(calls.length,i)
+    const {review}=await c.state()
+    if(last)assert.equal((await c.post('/action',{type:'run',review:last,goal:'stale'})).status,409)
+    const run=await c.until(await c.action({type:'run',thread,goal:'question-'+i,review}),'completed')
+    thread=run.thread
+    last=review
+    const request=calls[i]
+    assert.equal(request.redirect,'error')
+    assert.equal(request.headers.Authorization||request.headers['x-api-key'],kind==='Claude'?keys[i]:'Bearer '+keys[i])
+    if(kind==='Claude')assert.equal(run.usage.inputTokens,7)
+    assert(!keys.some(k=>request.body.includes(k)))
+    if(i)assert(!request.body.includes('question-0'))
+  }
+  const id=ids.at(-1)
+  assert.deepEqual((await (await c.post('/action',{type:'discover',review:last})).json()).models,['new-model'])
+  const scheduled=await c.action({type:'run',goal:'scheduled',review:last,time:Date.now()+60000})
+  assert.equal((await c.post('/action',{type:'providerUse',id:ids[0]})).status,409)
+  await c.action({type:'cancel',id:scheduled})
+  await c.action({type:'providerKey',id,key:keys[8]})
+  await c.action({type:'providerUse',id,model:'new-model'})
+  const review=(await c.state()).review
+  fail=true
+  const before=calls.length
+  assert.equal((await c.post('/action',{type:'probe',review})).status,502)
+  assert.equal(calls.length,before+1)
+  assert.equal(calls.at(-1).headers.Authorization,'Bearer '+keys[8])
+  assert.equal((await c.post('/action',{type:'run',goal:keys[0],review})).status,400)
+  const saved=readFileSync(join(folder,'workspace.json'),'utf8')+JSON.stringify(await c.state())
+  assert(!keys.some(k=>saved.includes(k)))
+  await c.action({type:'providerKey',id,key:''})
+  assert.notEqual((await c.post('/action',{type:'providerUse',id})).status,200)
+  await c.action({type:'providerDelete',id})
+  c.close()
+  const next=await client(t,{folder})
+  const state=await next.state()
+  assert.equal(state.providers.length,7)
+  assert(!state.providers.some(p=>p.hasKey))
+  assert.equal(state.model,null)
+})
+
+test('local-only rejects saved remote destinations and unsafe URLs',async t=>{
+  const c=await client(t,{env:{NOTX_LOCAL_ONLY:'1'}})
+  for(const base of ['https://example.com/v1','http://127.0.0.1:1234/path?key=x','https://user@example.com']){
+    assert.notEqual((await c.post('/action',{type:'providerAdd',label:'remote',kind:'Custom',model:'m',base})).status,200)
+  }
+  assert.equal((await c.state()).providers.length,0)
+})
+
+test('Claude native SSE and model usage are validated',async()=>{
+  const {complete}=await import('../engine.mjs')
+  let usage
+  const config={adapter:'claude',model:'fixture',key:'synthetic-test',stream:true}
+  const response=await complete(config,[{role:'system',content:'rules'},{role:'user',content:'hi'}],AbortSignal.timeout(2000),async(_,opts)=>{
+    assert.equal(JSON.parse(opts.body).system,'rules')
+    assert(!opts.headers.Authorization)
+    const chunks=[{type:'message_start',message:{usage:{input_tokens:7}}},{type:'content_block_delta',delta:{text:'yes'}},{type:'message_delta',delta:{stop_reason:'end_turn'},usage:{output_tokens:2}},{type:'message_stop'}]
+    return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}})
+  },u=>usage=u)
+  assert.equal(response,'yes')
+  assert.deepEqual(usage,{prompt_tokens:7,completion_tokens:2})
+})
+
+test('decoded tool proposals cannot persist another provider credential',async t=>{
+  const key='synthetic-private-test'
+  const c=await client(t,{env,transport:async()=>reply(JSON.stringify({name:'save',input:key}).replace('synthetic','\\u0073ynthetic'))})
+  await c.action({type:'providerAdd',label:'Other',kind:'OpenAI',model:'sample'})
+  const id=(await c.state()).providers[0].id
+  await c.action({type:'providerKey',id,key})
+  const run=await c.until(await c.action({type:'run',goal:'Propose a note'}),'failed')
+  assert.match(run.answer,/Sensitive proposal/)
+  assert(!JSON.stringify(await c.state()).includes(key))
+  assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(key))
+})

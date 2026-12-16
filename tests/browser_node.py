@@ -146,6 +146,77 @@ def exercise(browser, url, width):
     context.close()
 
 
+def providers(browser, link, root):
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    calls = []
+    keys = [os.urandom(16).hex() for _ in range(4)]
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            token = self.headers.get("Authorization", "")
+            calls.append((token, body))
+            answer = json.dumps({"name": "shell", "input": "node --version"})
+            if "untrustedToolResult" in str(body):
+                answer = "Verified local Node version"
+            result = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(result)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    context = browser.new_context(viewport={"width": 1280, "height": 850})
+    try:
+        page = context.new_page()
+        assert context.request.get(link.split("#")[0].rstrip("/") + "/state", headers={"X-NotX": "web"}).status == 401
+        page.goto(link)
+        page.locator('nav button[data-id="Providers"]').click()
+        for i, key in enumerate(keys):
+            form = page.locator("#newProvider")
+            label = "Fixture " + str(i)
+            form.locator("[name=label]").fill(label)
+            form.locator("[name=kind]").select_option("Custom")
+            form.locator("[name=base]").fill(f"http://127.0.0.1:{server.server_port}/v1")
+            form.locator("[name=model]").fill("controlled")
+            form.locator("[name=mode]").select_option("tools")
+            form.get_by_text("Save configuration").click()
+            card = page.locator("section.panel").filter(has=page.get_by_role("heading", name=label))
+            card.locator("input[type=password]").fill(key)
+            card.get_by_text("Set or replace key").click()
+            expect(card).to_contain_text("Session key set")
+            card.get_by_text("Use model").click()
+            expect(card).to_contain_text("Active")
+        assert not calls
+        page.locator('nav button[data-id="Overview"]').click()
+        page.locator("#goal").fill("Check the installed Node version on this computer.")
+        page.locator("#send").click()
+        expect(page.locator(".review")).to_contain_text("node --version")
+        assert len(calls) == 1
+        page.once("dialog", lambda dialog: dialog.accept() if "node --version" in dialog.message else dialog.dismiss())
+        page.get_by_text("Approve once", exact=True).click()
+        actual = subprocess.check_output(["node", "--version"], text=True).strip()
+        expect(page.locator(".review textarea")).to_have_value("Exit 0\n" + actual + "\n")
+        page.get_by_text("Send and continue").click()
+        expect(page.locator(".copy").last).to_contain_text("Verified local Node version")
+        assert len(calls) == 2 and actual in str(calls[-1][1])
+        assert all(auth == "Bearer " + keys[-1] for auth, _ in calls)
+        data = page.content() + page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+        data += (root / "data" / "workspace.json").read_text() + str([body for _, body in calls])
+        assert not any(key in data for key in keys)
+        print("PASS: private provider switching and approved Node version")
+    finally:
+        context.close()
+        server.shutdown()
+        server.server_close()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
         root = Path(directory)
@@ -162,6 +233,7 @@ if __name__ == "__main__":
             browser = playwright.chromium.launch(executable_path=chrome)
             for width in (320, 390, 768, 1024, 1440):
                 exercise(browser, link, width)
+            providers(browser, link, root)
             browser.close()
         finally:
             process.terminate()

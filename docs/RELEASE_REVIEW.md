@@ -65,3 +65,16 @@ For R01 and R03 start with `sh tests/device.sh` in the source checkout. Then fol
 ### Provider review
 
 Qwen2.5 1.5B Instruct Q4_K_M via llama.cpp was tested locally with streaming enabled. Initial failures included extraneous punctuation, inappropriate tool selection on an exact Hindi request and missing calculator execution. Literal one-word requests now use an isolated prompt and require exact output. Explicit calculator requests require a successful calculation. For numeric-only confirmation the returned string must match the last successful calculator value. Regression tests cover extra text, substitution and contradictory answers. These checks do not establish that the model always chose the right expression. More general English and Hindi style probes yielded different wording but inconsistent wit and some irrelevant Hindi output. Keep personality and autonomous planning acceptance open.
+
+## Saved provider review
+
+| Severity | Evidence | Disposition |
+| --- | --- | --- |
+| High | Two profiles with the same backend URL and model could have shared thread context under URL-only matching. | Saved accounts use separate random history scopes. Replacing or clearing a key rotates the scope. Two identical destinations with distinct credentials passed the isolation test. |
+| High | A JSON escape in a proposed tool input could survive raw model text filtering and decode into a credential. | Check decoded inputs and plan items before storing or requesting approval. Synthetic escaped secret rejected on disk and in state. |
+| Medium | Switching in another tab could change where a prepared request was sent. | Bind browser submissions to a destination digest. Block changes during runs, approvals, schedules and probes. Reject stale reviews. |
+| Medium | Generic streaming usage handling overwrote native Claude input counts. | Separate native stream usage processing and assert both token counts. |
+
+Saved settings are plaintext profile metadata. Keys exist in process memory only, passed from a masked input over authenticated loopback. Session keys are excluded from settings, browser state, exports, backups, process arguments and child environment configuration. Storage validation restricts saved fields. Browser extensions, password managers, OS memory dumps, a compromised endpoint and other software under the same user are outside this guarantee. Never put secrets in endpoints, labels, model names or chat. Exact-value filtering is a safeguard, not a general secret classifier. The legacy .env remains plaintext. A deleted session key does not revoke the provider's original credential.
+
+Eight isolated synthetic accounts exercised authentication, shared destinations, stale reviews, error handling, replacement, deletion, restart and discovery. Packaged Chromium exercised four synthetic providers and a reviewed command with output checked against the running Node executable. No live paid service credentials or delivery were used. Native streaming and compatible-mode fixtures do not establish live model support across vendors.

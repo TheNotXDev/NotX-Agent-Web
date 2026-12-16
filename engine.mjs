@@ -404,16 +404,25 @@ async function abortable(signal,operation) {
     signal.removeEventListener('abort',onAbort)
   }
 }
+export function auth(c){
+  if(c.adapter==='claude')return {'x-api-key':c.key,'anthropic-version':'2023-06-01'}
+  return c.key?{Authorization:'Bearer '+c.key}:{}
+}
 export async function complete(config,messages,signal,transport=fetch,measure,progress) {
   check(!messages.some(m=>config.sensitive?.(m.content)),'Remove credentials from the request.',400)
   if(config.key)check(!messages.some(m=>m.content.includes(config.key)),'Remove provider credentials from the request.',400)
   const headers={'Content-Type':'application/json'}
-  if(config.key) headers.Authorization='Bearer '+config.key
+  Object.assign(headers,auth(config))
   const request={model:config.model,messages,stream:!!config.stream}
+  const claude=config.adapter==='claude'
+  if(claude){
+    request.system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n')||undefined
+    request.messages=messages.filter(m=>m.role!=='system')
+  }
   if(request.stream&&config.adapter==='openai')request.stream_options={include_usage:true}
   if(config.adapter==='ollama'){
     if(config.outputTokens)request.options={num_predict:config.outputTokens}
-  }else request.max_tokens=config.outputTokens
+  }else request.max_tokens=config.outputTokens??(claude?2048:undefined)
   const res=await abortable(signal,async()=>{
     const response=await transport(config.url,{method:'POST',headers,redirect:'error',signal,
       body:JSON.stringify(request)})
@@ -441,17 +450,23 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
     if(finished||!raw||raw.startsWith(':')||raw.startsWith('event:'))return
     const data=raw.replace(/^data:\s*/,'')
     if(data==='[DONE]'){
-      check(config.adapter!=='ollama','Incomplete model stream.',502)
+      check(!claude&&config.adapter!=='ollama','Incomplete model stream.',502)
       finished=true;return
     }
     const chunk=JSON.parse(data)
     if(config.adapter==='ollama')check(typeof chunk.done==='boolean','Incomplete model stream.',502)
+    if(claude){
+      check(!chunk.error&&(!chunk.delta?.stop_reason||chunk.delta.stop_reason==='end_turn'),'Incomplete Claude response.',502)
+      if(chunk.type==='message_start')usage={prompt_tokens:chunk.message?.usage?.input_tokens}
+      if(chunk.type==='message_delta')usage={...usage,completion_tokens:chunk.usage?.output_tokens}
+      if(chunk.type==='message_stop')finished=true
+    }
     const choice=chunk.choices?.[0]
     check(!chunk.error&&!['length','content_filter'].includes(choice?.finish_reason)&&chunk.done_reason!=='length','Incomplete model stream.',502)
-    const delta=choice?.delta?.content??chunk.message?.content??''
+    const delta=claude?(chunk.delta?.text??''):choice?.delta?.content??chunk.message?.content??''
     check(typeof delta==='string'&&contentText.length+delta.length<=12000,'Invalid model stream.',502)
     contentText+=delta
-    if(chunk.usage)usage=chunk.usage
+    if(!claude&&chunk.usage)usage=chunk.usage
     if(chunk.done===true){
       finished=true
       usage={prompt_tokens:chunk.prompt_eval_count,completion_tokens:chunk.eval_count}
@@ -484,8 +499,9 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   const payload=JSON.parse(json+decoder.decode())
   const ollama=config.adapter==='ollama'
   check(!payload.error&&(ollama?payload.done===true:payload.done!==false)&&payload.done_reason!=='length'&&!['length','content_filter'].includes(payload.choices?.[0]?.finish_reason),'Incomplete provider response.',502)
-  const value=ollama?payload.message?.content:payload.choices?.[0]?.message?.content
-  measure?.(ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
+  if(claude)check(payload.stop_reason==='end_turn','Incomplete Claude response.',502)
+  const value=claude?payload.content.filter(x=>x.type==='text').map(x=>x.text).join(''):ollama?payload.message?.content:payload.choices?.[0]?.message?.content
+  measure?.(claude?{prompt_tokens:payload.usage?.input_tokens,completion_tokens:payload.usage?.output_tokens}:ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
   const content=clean(value,12000)
   check(!config.sensitive?.(content)&&(!config.key||!content.includes(config.key)),'Provider returned sensitive credentials. Response discarded.',502)
   return content
@@ -525,7 +541,7 @@ function conversationHistory(s,r,config) {
   const query=words(r.goal)
   const candidates=s.runs.filter(x=>x.thread===r.thread && x.source===r.source &&
     x.project===r.project && x.status==='completed' && !x.private &&
-    x.provider===config.url && x.model===config.model)
+    x.provider===(config.scope||config.url) && x.model===config.model)
   const ranked=candidates.map((x,index)=>{
     const constraints=x.goal.split(/\n|(?<=[.!?])\s+/).filter(line=>
       /\b(?:must|only|always|never|avoid|do not|don't|without|required)\b/i.test(line))
@@ -726,7 +742,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
     r.strategy??=r.attachment&&!r.goal.startsWith('/')?'direct':strategy(r.goal)
     if(!config&&r.strategy!=='local'&&r.source==='web'&&!r.usage.modelCalls&&!r.usage.tools)r.needsModel=true
     if(r.strategy!=='local'&&config) {
-      r.provider=config.url
+      r.provider=config.scope||config.url
       r.model=config.model
     }
     record(r,r.approved?'Starting approved action':r.context.length?'Continuing after approval':r.strategy==='local'?'Selected local tool':r.strategy==='multi-step'?'Planning dependent steps':'Reviewing objective')
@@ -844,6 +860,7 @@ export async function execute(store,id,config,signal,transport,local,budget=exec
         check(x.usage.tools<x.budget.maxTools,'Tool action budget exhausted. Narrow the objective.',409)
         x.usage.tools++
         const {name,input}=action
+        check(![input,...(action.plan||[])].some(item=>local.sensitive?.(item)),'Sensitive proposal discarded.',409)
         if(action.plan?.length) {
           x.plan=action.plan
           for(const item of action.plan)record(x,'Proposed · '+item)

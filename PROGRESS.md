@@ -337,3 +337,11 @@ Native retest note. At beb8a9c macOS did not trigger the batch failure fixture b
 Native Ollama now requires explicit boolean completion markers in regular JSON and streaming responses. Added regressions for absent, false and malformed markers, a premature stream and valid usage accounting. A focused Node 22.16.0 check using the extracted provider function reproduced two failures before the change and passed all four checks after it, including OpenAI compatibility. This is not a full checkout test.
 
 The optional live model acceptance script now supports OpenAI-compatible and native Ollama endpoints in regular or streaming mode and checks the actual response media type. P08 and P09 remain IMPLEMENTED pending real provider acceptance. No live Ollama endpoint or full local checkout was available for this follow-up. Verify the updated candidate against the full CI matrix before claiming additional acceptance; the 30 verified, 13 implemented and eight blocked package counts are unchanged.
+
+## Saved provider and credential acceptance
+
+Baseline 3b3eb01263cdcb0cad1446eb1eb01acfdcd5f439 rechecked at 32/32 across 49728934095, 49728934026, 49728939889 and 49728940124. Added profile-scoped metadata, session credentials, explicit discovery and probes, manual model selection, history isolation and destination review. No implicit request on save or switch. Claude uses native Messages and Ollama retains native chat. Other presets use compatible chat endpoints.
+
+Local Linux verification passed 94 Node tests including all 90 prior tests, 30 Python tests, native install, static and protected checks, doctor and the benchmark. The packaged app passed five Chromium widths, separate unauthenticated context rejection, four saved providers, natural-language fixture proposal, approved Node execution and reviewed result sharing. Eight independent credentials were exercised through controlled transports. Internal review details and residual risks are in docs/RELEASE_REVIEW.md.
+
+The individual package table remains in effect. P08, P09, P18, N19 and R10 have additional evidence but live provider coverage is incomplete. The remaining 13 implemented packages and eight blocked packages retain their recorded gaps. Verified count remains 30/51. Release verification remains BLOCKED. Check Actions for the exact current candidate.

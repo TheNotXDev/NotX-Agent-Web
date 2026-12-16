@@ -123,7 +123,7 @@ function updateHint(){
 }
 function approvalCard(r) {
   const {name,id,input,output,ok,tool}=r.pending
-  const model=escapeHTML(state.model)+' at '+escapeHTML(state.endpoint)
+  const model=escapeHTML(state.model)+' at '+escapeHTML(state.base||state.endpoint)
   if(name==='share')return '<div class="review"><strong>'+escapeHTML(tool)+(ok?' succeeded':' failed')+'</strong><p>Review the result for '+model+'. Remove anything private before sharing. Choose Finish locally to keep the result on this device.</p>'+
     '<label>Text to send<textarea rows="6" id="share-'+id+'" maxlength="12000" spellcheck="false">'+escapeHTML(output)+'</textarea></label>'+
     '<div class="row">'+button('approve','Send and continue',id,'primary')+button('deny','Finish locally',id)+'</div></div>'
@@ -234,6 +234,41 @@ async function saveOnDevice(r) {
     toast(error.name==='AbortError'?'Save cancelled.':'Unable to save or verify the file.')
   } finally {desktopOperation=null}
 }
+let discovered={}
+function providerCards(){
+  const kinds=Object.keys(state.bases).filter(k=>!state.localOnly||['Ollama','llama','Custom'].includes(k))
+  return panel('<h3>Saved providers</h3><p>Settings stay in this profile. Keys and selection last until server shutdown. Restart restores your .env or previous local setup. Switching sends no request.</p>'+
+    button('providerOff','Turn AI off')+(state.fixed?button('providerDefault','Use .env'):'')+
+    '<form id="newProvider"><label>Provider name<input name="label" required maxlength="50"></label><label>Service<select name="kind">'+kinds.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
+    '<label>API base · never include a key<input name="base" type="url" required></label><label>Model ID<input name="model" required maxlength="150"></label>'+
+    '<label>Capability<select name="mode"><option value="answers">Answers only</option><option value="tools">Can propose tools</option></select></label>'+
+    '<label>Response<select name="response"><option>Regular</option><option>Streaming</option></select></label><button class="primary">Save configuration</button></form>')+
+    state.providers.map(p=>panel('<h3>'+escapeHTML(p.label)+(p.id===state.account?' · Active':'')+'</h3><p>'+escapeHTML(p.kind+' · '+p.base)+'</p><small>'+escapeHTML(p.status)+' · '+(p.hasKey?'Session key set':'No key')+' · '+(p.answerOnly?'Answers only':'Tools')+(p.stream?' · Streaming':'')+'</small>'+
+      '<form data-key-id="'+p.id+'" autocomplete="off"><label>Session API key<input type="password" name="key" autocomplete="new-password" required minlength="8"></label><button>Set or replace key</button></form>'+
+      '<label>Selected model<input id="m-'+p.id+'" list="choices-'+p.id+'" value="'+escapeHTML(p.model)+'"></label><datalist id="choices-'+p.id+'">'+(discovered[p.id]||[]).map(m=>'<option value="'+escapeHTML(m)+'"></option>').join('')+'</datalist>'+
+      '<div class="row">'+button('providerUse','Use model',p.id,'primary')+(state.account===p.id?button('discover','Discover models',p.id):'')+(p.hasKey?button('providerKey','Remove key',p.id):'')+button('providerDelete','Delete configuration',p.id)+'</div>')).join('')
+}
+function bindProviders(){
+  const form=$('newProvider')
+  if(!form)return
+  const {kind,base}=form.elements
+  kind.onchange=()=>{base.value=state.bases[kind.value];base.readOnly=!['Custom','Ollama','llama'].includes(kind.value)}
+  kind.onchange()
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    const d=Object.fromEntries(new FormData(form))
+    try{await act({...d,type:'providerAdd',answerOnly:d.mode==='answers',stream:d.response==='Streaming'})}
+    catch(err){toast(err.message)}
+  }
+  for(const f of document.querySelectorAll('[data-key-id]'))f.onsubmit=async e=>{
+    e.preventDefault()
+    const key=f.elements.key.value
+    f.reset()
+    try{await act({type:'providerKey',id:f.dataset.keyId,key});toast('Key set for this session. Select Use model.')}
+    catch(err){toast(err.message)}
+  }
+}
+
 function render() {
   if(state.stopped)desktopOperation?.abort()
   if(!state)return
@@ -265,7 +300,8 @@ function render() {
   $('send').disabled=busy||state.stopped
   updateHint()
   showAttachment()
-  $('model').textContent=state.model||'Local tools'
+  $('model').textContent=state.account?state.providerLabel+' · '+state.model:state.model||'Local tools'
+  $('destination').textContent=state.model?'Model destination · '+(state.providerLabel?state.providerLabel+' · ':'')+(state.base||state.endpoint):''
   $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...Object.keys(state.connections),...(state.browser?['browse']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
@@ -294,6 +330,7 @@ function render() {
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
   if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
     '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint, or set NOTX_PROVIDER=ollama with a server root URL. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to eight selected turns go to the configured server.</p>')
+  if(page==='Providers')view+=providerCards()
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Protocol<select name="adapter"><option value="openai">OpenAI compatible / llama.cpp</option><option value="ollama">Ollama native</option></select></label><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model capability<select name="mode"><option value="tools">Can propose tools</option><option value="answers">Answers only</option></select></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
   if(page==='Integrations'){
     const setup=state.localOnly?'<p>External integrations are disabled in local-only mode.</p>':state.telegramMode==='off'?
@@ -327,6 +364,7 @@ function render() {
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
   $('view').innerHTML=view
+  bindProviders()
   if($('voice'))$('voice').onsubmit=async e=>{
     e.preventDefault()
     try{await act({type:'style',...Object.fromEntries(new FormData(e.currentTarget))});toast('Response style saved.')}
@@ -449,8 +487,8 @@ document.addEventListener('click',async e=>{
         $('goal').focus()
         break
       case 'continueWithModel':
-        if(confirm('Send this objective and '+(run.attachment?'the contents of '+run.attachment.name:'eligible conversation history')+' to '+state.model+' at '+state.endpoint+'?\n\n'+run.goal))
-          await act({type:action,id,attachmentName:run.attachment?.name,model:state.model,endpoint:state.endpoint})
+        if(confirm('Send this objective and '+(run.attachment?'the contents of '+run.attachment.name:'eligible conversation history')+' to '+state.model+' at '+(state.base||state.endpoint)+'?\n\n'+run.goal))
+          await act({type:action,id,review:state.review,attachmentName:run.attachment?.name,model:state.model,endpoint:state.endpoint})
         break
       case 'installSkill':{
         const raw=prompt('Review a skill definition before installing.',JSON.stringify({schema:1,name:'double',description:'Double a number',tool:'calc',template:'2*({{input}})'}))
@@ -465,11 +503,23 @@ document.addEventListener('click',async e=>{
       case 'saveDevice':await saveOnDevice(run);break
       case 'copy':if(!navigator.clipboard)return toast('Select and copy the text manually.');await navigator.clipboard.writeText(run.answer);toast('Result copied.');break
       case 'download':download('notx-'+run.id+'.txt',run.answer,'text/plain');break
+      case 'providerUse':await act({type:action,id,model:$('m-'+id).value});break
+      case 'providerDefault':case 'providerOff':await act({type:action});break
+      case 'providerKey':case 'providerDelete':
+        if(confirm('Remove this session key'+(action==='providerDelete'?' and configuration':'')+'?'))await act({type:action,id,key:''})
+        break
+      case 'discover':{
+        const result=await act({type:action,review:state.review})
+        discovered[id]=result.models
+        render()
+        toast(result.models.length+' models available in the model field.')
+        break
+      }
       case 'disconnect':await act({type:'disconnect'});toast('Local model disconnected.');break
-      case 'probe':b.disabled=true;await act({type:'probe'});toast('Model replied.');break
+      case 'probe':b.disabled=true;await act({type:'probe',review:state.review});toast('Model replied.');break
       case 'export':download('notx-export.json',JSON.stringify({projects:state.projects,notes:state.notes,runs:state.runs},null,2),'application/json');break
     }
-  } catch(err){toast(err.message)} finally {b.disabled=false}
+  } catch(err){if(action==='probe')await refresh(true);toast(err.message)} finally {b.disabled=false}
 })
 $('botCancel').onclick=()=>$('botModal').close()
 $('botModal').onclose=()=>$('botForm').reset()
@@ -496,11 +546,11 @@ $('composer').onsubmit=async e=>{
   if(time && time<=Date.now())return toast('Choose a future time.')
   const sentKey=draftKey(),sentGoal=$('goal').value,attachment=attachments.get(sentKey)
   if(attachment&&!/^\/(brief|stats)$/i.test(sentGoal.trim())&&state.model&&
-    !confirm('Send '+attachment.name+' to '+state.model+' at '+state.endpoint+'?'))return
+    !confirm('Send '+attachment.name+' to '+state.model+' at '+(state.base||state.endpoint)+'?'))return
   busy=true
   $('send').disabled=true
   try {
-    const result=await api('/action',{type:'run',project,thread,attachment,model:state.model,endpoint:state.endpoint,goal:sentGoal,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+    const result=await api('/action',{type:'run',review:state.review,project,thread,attachment,model:state.model,endpoint:state.endpoint,goal:sentGoal,time,repeat:time?$('repeat').value:'',count:Number($('count').value),zone:Intl.DateTimeFormat().resolvedOptions().timeZone})
     if(attachments.get(sentKey)===attachment)attachments.delete(sentKey)
     if(draftKey()===sentKey&&$('goal').value===sentGoal)$('goal').value=''
     if(drafts.get(sentKey)===sentGoal)drafts.delete(sentKey)

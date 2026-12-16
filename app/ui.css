@@ -160,3 +160,5 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
   .panel:has(.setupTitle) .row button{width:100%;padding:8px 5px}
   #hero p{margin-bottom:0}
 }
+
+#destination:empty{display:none}#destination{overflow-wrap:anywhere}#newProvider,[data-key-id]{display:grid;gap:10px;margin-block:14px}

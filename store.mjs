@@ -14,6 +14,13 @@ export function validateState(s) {
     requireValid(Array.isArray(items)&&items.length<=max)
     requireValid(new Set(items.map(x=>x?.id)).size===items.length)
   }
+  if(s.providers!==undefined){
+    requireValid(Array.isArray(s.providers)&&s.providers.length<=16)
+    requireValid(new Set(s.providers.map(p=>p.id)).size===s.providers.length)
+    for(const p of s.providers)requireValid(id(p.id)&&id(p.scope)&&
+      ['kind','label','base','model'].every(k=>typeof p[k]==='string')&&
+      Object.keys(p).every(k=>['id','scope','kind','label','base','model','stream','answerOnly'].includes(k)))
+  }
   const projects=new Set(s.projects.map(p=>p.id))
   requireValid(projects.has('personal'))
   for(const p of s.projects){

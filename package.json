@@ -23,6 +23,7 @@
     "assets/notx.webp",
     "bin/notx-web.mjs",
     "engine.mjs",
+    "providers.mjs",
     "files.mjs",
     "code.mjs",
     "mcp.mjs",

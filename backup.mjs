@@ -26,6 +26,7 @@ export function backup(mode,folder,archive,password){
     check(!data.runs.some(active),'Finish all active runs and schedules before backup.')
     // Never export connection settings, delivery cursors or resumable authorizations.
     delete data.local
+    delete data.providers
     data.telegram=initial().telegram
     data.stopped=true
     for(const run of data.runs){
