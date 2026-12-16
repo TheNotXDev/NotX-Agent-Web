@@ -1501,3 +1501,25 @@ test('numeric calculator confirmation rejects a contradictory final response',as
     if(value==='43')assert.match(r.answer,/did not match/)
   }
 })
+
+test('native Ollama JSON requires an explicit successful completion marker',async()=>{
+  const {complete}=await import('../engine.mjs')
+  const run=payload=>complete({adapter:'ollama'},[],AbortSignal.timeout(2000),async()=>Response.json(payload))
+  for(const payload of [{message:{content:'partial'}},{done:false,message:{content:'partial'}},{done:'true',message:{content:'partial'}},{done:true,done_reason:'length',message:{content:'partial'}}]){
+    await assert.rejects(run(payload),/Incomplete/)
+  }
+  assert.equal(await run({done:true,message:{content:'Ready'}}),'Ready')
+})
+
+test('native Ollama streaming requires a boolean completion marker and preserves usage',async()=>{
+  const {complete}=await import('../engine.mjs')
+  const run=(response,measure)=>complete({adapter:'ollama',stream:true},[],AbortSignal.timeout(2000),async()=>response,measure)
+  const ndjson=(...chunks)=>new Response(chunks.map(x=>JSON.stringify(x)).join('\n')+'\n',{headers:{'Content-Type':'application/x-ndjson'}})
+  const partial={done:false,message:{content:'part'}}
+  await assert.rejects(run(ndjson(partial)),/prematurely/)
+  await assert.rejects(run(ndjson(partial,{done:'true',message:{content:'ial'}})),/Incomplete/)
+  await assert.rejects(run(new Response(JSON.stringify(partial)+'\n[DONE]\n',{headers:{'Content-Type':'application/x-ndjson'}})),/Incomplete/)
+  let usage
+  assert.equal(await run(ndjson({done:false,message:{content:'Re'}},{done:true,message:{content:'ady'},prompt_eval_count:12,eval_count:2}),x=>usage=x),'Ready')
+  assert.deepEqual(usage,{prompt_tokens:12,completion_tokens:2})
+})

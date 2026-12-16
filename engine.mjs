@@ -440,15 +440,19 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
     raw=raw.trim()
     if(finished||!raw||raw.startsWith(':')||raw.startsWith('event:'))return
     const data=raw.replace(/^data:\s*/,'')
-    if(data==='[DONE]'){finished=true;return}
+    if(data==='[DONE]'){
+      check(config.adapter!=='ollama','Incomplete model stream.',502)
+      finished=true;return
+    }
     const chunk=JSON.parse(data)
+    if(config.adapter==='ollama')check(typeof chunk.done==='boolean','Incomplete model stream.',502)
     const choice=chunk.choices?.[0]
     check(!chunk.error&&!['length','content_filter'].includes(choice?.finish_reason)&&chunk.done_reason!=='length','Incomplete model stream.',502)
     const delta=choice?.delta?.content??chunk.message?.content??''
     check(typeof delta==='string'&&contentText.length+delta.length<=12000,'Invalid model stream.',502)
     contentText+=delta
     if(chunk.usage)usage=chunk.usage
-    if(chunk.done){
+    if(chunk.done===true){
       finished=true
       usage={prompt_tokens:chunk.prompt_eval_count,completion_tokens:chunk.eval_count}
     }
@@ -479,7 +483,7 @@ export async function complete(config,messages,signal,transport=fetch,measure,pr
   }
   const payload=JSON.parse(json+decoder.decode())
   const ollama=config.adapter==='ollama'
-  check(!payload.error&&payload.done!==false&&payload.done_reason!=='length'&&!['length','content_filter'].includes(payload.choices?.[0]?.finish_reason),'Incomplete provider response.',502)
+  check(!payload.error&&(ollama?payload.done===true:payload.done!==false)&&payload.done_reason!=='length'&&!['length','content_filter'].includes(payload.choices?.[0]?.finish_reason),'Incomplete provider response.',502)
   const value=ollama?payload.message?.content:payload.choices?.[0]?.message?.content
   measure?.(ollama?{prompt_tokens:payload.prompt_eval_count,completion_tokens:payload.eval_count}:payload.usage)
   const content=clean(value,12000)

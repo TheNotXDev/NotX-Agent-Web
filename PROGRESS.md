@@ -331,3 +331,9 @@ Live evaluation used llama.cpp on loopback, Qwen2.5-1.5B-Instruct Q4_K_M, SHA-25
 Local regression passed 88/88 Node and 30/30 Python tests, no skips, doctor, static and protected checks, offline install, native package, launcher, shutdown, and five packaged Chromium widths. Production audit returned zero advisories. Synthetic benchmark sample on this host measured 12 ms startup, 10.4 ms local median, 183 ms for six 40 ms fixture calls and 67.4 MiB RSS. See docs/RELEASE_REVIEW.md for residual risks and manual acceptance steps.
 
 Native retest note. At beb8a9c macOS did not trigger the batch failure fixture because the temporary directory alias differed from its canonical path. Reproduced the failure on Linux using a symlinked TMPDIR. Compared against the patch root instead and retained every assertion. The alias reproduction and 88/88 local tests passed. Only the test and this tracker changed after the installed build check.
+
+### Provider completion validation follow-up
+
+Native Ollama now requires explicit boolean completion markers in regular JSON and streaming responses. Added regressions for absent, false and malformed markers, a premature stream and valid usage accounting. A focused Node 22.16.0 check using the extracted provider function reproduced two failures before the change and passed all four checks after it, including OpenAI compatibility. This is not a full checkout test.
+
+The optional live model acceptance script now supports OpenAI-compatible and native Ollama endpoints in regular or streaming mode and checks the actual response media type. P08 and P09 remain IMPLEMENTED pending real provider acceptance. No live Ollama endpoint or full local checkout was available for this follow-up. Verify the updated candidate against the full CI matrix before claiming additional acceptance; the 30 verified, 13 implemented and eight blocked package counts are unchanged.

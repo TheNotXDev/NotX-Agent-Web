@@ -6,12 +6,35 @@ import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {start} from '../server.mjs'
 
-const [, ,port,model]=process.argv
-assert(model&&Number.isInteger(+port)&&+port>=1024&&+port<=65535,'Use port and model name')
+const [, ,port,model,adapter='openai',mode='stream']=process.argv
+assert(model&&/^[0-9]+$/.test(port||'')&&Number.isInteger(+port)&&+port>=1024&&+port<=65535&&
+  ['openai','ollama'].includes(adapter)&&['stream','regular'].includes(mode),
+  'Use port, model name, optional openai|ollama and stream|regular')
+const base='http://127.0.0.1:'+Number(port)+(adapter==='openai'?'/v1':'')
+const expected=base+(adapter==='openai'?'/chat/completions':'/api/chat')
+const media=mode==='regular'?/^application\/json(?:;|$)/i:
+  adapter==='ollama'?/^application\/(?:x-)?ndjson(?:;|$)/i:/^text\/event-stream(?:;|$)/i
 const folder=mkdtempSync(join(tmpdir(),'notx-live-'))
-const app=await start({port:0,folder,env:{NOTX_LOCAL_ONLY:'1',NOTX_MODEL:model,
-  NOTX_API_BASE:'http://127.0.0.1:'+port+'/v1',NOTX_OUTPUT_TOKENS:'192',
-  NOTX_STREAM:'1',NOTX_MAX_TOOL_CALLS:'3',NOTX_MAX_ACTIVE_MS:'90000'}})
+let app
+try{
+  app=await start({port:0,folder,env:{NOTX_LOCAL_ONLY:'1',NOTX_MODEL:model,NOTX_PROVIDER:adapter,
+    NOTX_API_BASE:base,NOTX_OUTPUT_TOKENS:'192',
+    NOTX_STREAM:mode==='stream'?'1':'0',NOTX_MAX_TOOL_CALLS:'3',NOTX_MAX_ACTIVE_MS:'90000'},
+    transport:async(url,options)=>{
+      assert.equal(url,expected)
+      assert.equal(options.redirect,'error')
+      assert.equal(JSON.parse(options.body).stream,mode==='stream')
+      const response=await fetch(url,options)
+      if(response.ok&&!media.test(response.headers.get('content-type')||'')){
+        if(response.body)void response.body.cancel().catch(()=>{})
+        throw Error('Unexpected provider response format for '+adapter+' '+mode)
+      }
+      return response
+    }})
+}catch(error){
+  rmSync(folder,{recursive:true,force:true})
+  throw error
+}
 try{
   const headers={origin:app.origin,'x-notx':'web','content-type':'application/json'}
   async function post(path,data){
@@ -31,7 +54,7 @@ try{
       if(label==='cancel'&&r.status==='running'&&r.usage.modelCalls){await action({type:'cancel',id});continue}
       if(['running','queued'].includes(r.status))continue
       const pass=r.status===(label==='cancel'?'cancelled':'completed')&&verify(r)
-      console.log(JSON.stringify({label,pass,status:r.status,calls:r.usage.modelCalls,tools:r.usage.tools,steps:r.steps?.map(s=>s.status),characters:r.answer?.length}))
+      console.log(JSON.stringify({adapter,mode,label,pass,status:r.status,calls:r.usage.modelCalls,tools:r.usage.tools,steps:r.steps?.map(s=>s.status),characters:r.answer?.length}))
       if(!pass)process.exitCode=1
       if(r.status==='approval')await action({type:'cancel',id})
       return
