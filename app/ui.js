@@ -1,5 +1,8 @@
 const $=id=>document.getElementById(id)
 const paths={
+  telegram:'M3 11L21 4l-4 16-6-5-3 3v-5l9-6-11 5z',
+  discord:'M8 20l-4-2-2-5 3-8 4-1 1 2h4l1-2 4 1 3 8-2 5-4 2-2-3h-4zM8 11v2m8-2v2',
+  whatsapp:'M4 17a9 9 0 1 1 3 3l-5 2zM9 7Q7 9 11 13t6 1l-3-2-1 1-3-3 1-1z',
   Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   Conversations:'M4 4h16v13H9l-5 4zM8 9h8M8 13h5',
   Projects:'M3 6V4h7l2 3h9v13H3zM3 10h18',
@@ -20,7 +23,7 @@ const time=n=>new Date(n).toLocaleString(undefined,{dateStyle:'medium',timeStyle
 const button=(action,text,id='',cls='')=>'<button type="button" class="'+cls+'" data-action="'+action+'" data-id="'+escapeHTML(id)+'">'+text+'</button>'
 const panel=body=>'<section class="panel">'+body+'</section>'
 const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
-const pages=Object.keys(paths).slice(0,8)
+const pages=['Overview','Conversations','Projects','Knowledge','Runs','Providers','Integrations','Settings']
 let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
 const drafts=new Map(),attachments=new Map()
 let filter='',runFilter='all'
@@ -37,6 +40,8 @@ async function api(route,data,conditional=false) {
   if(res.status===204)return null
   const value=await res.json()
   if(res.status===401) {
+    $('film').close()
+    $('serviceModal').close()
     $('botModal').close()
     $('modal').close()
     $('shell').hidden=true
@@ -66,7 +71,7 @@ async function refresh(force=false) {
     thread=''
     if(!state.projects.some(p=>p.id===project))project='personal'
   }
-  render()
+  render(!force)
 }
 async function act(data) {
   const result=await api('/action',data)
@@ -235,43 +240,93 @@ async function saveOnDevice(r) {
   } finally {desktopOperation=null}
 }
 let discovered={}
+const providerNames={OpenAI:'OpenAI',Claude:'Claude',Gemini:'Gemini',Groq:'Groq',DeepSeek:'DeepSeek',
+  OpenRouter:'OpenRouter',Ollama:'Ollama',llama:'llama.cpp',Custom:'Custom endpoint'}
+const keyLinks={
+  OpenAI:'https://platform.openai.com/api-keys',Claude:'https://platform.claude.com/settings/keys',
+  Gemini:'https://aistudio.google.com/apikey',Groq:'https://console.groq.com/keys',
+  DeepSeek:'https://platform.deepseek.com/api_keys',OpenRouter:'https://openrouter.ai/settings/keys'
+}
+function savedProvider(p){
+  const label=escapeHTML(p.label)
+  const name=escapeHTML(providerNames[p.kind])
+  const header='<h3 id="provider-'+p.id+'">'+label+(p.id===state.account?' · Active':'')+
+    '</h3><p>'+name+' · '+escapeHTML(p.base)+'</p>'
+  const remove=button('providerDelete','Delete configuration',p.id,'flat')
+  if(state.localOnly&&p.disabled)return panel(header+'<small>Unavailable in Local only mode.</small><div class="row">'+remove+'</div>')
+  const link=Object.hasOwn(keyLinks,p.kind)?
+    '<a target="_blank" rel="noopener noreferrer" href="'+keyLinks[p.kind]+'">Get a key from '+name+
+    '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>':''
+  return panel(header+'<small>'+escapeHTML(p.status)+' · '+(p.hasKey?'Session key set':'No key')+
+    ' · '+(p.answerOnly?'Answers only':'Tools')+(p.stream?' · Streaming':'')+'</small>'+
+    '<form data-key-id="'+p.id+'" autocomplete="off"><label>Session API key<input type="password" name="key" autocomplete="new-password" required minlength="8" maxlength="4096" spellcheck="false"></label>'+
+    '<button>Set or replace key</button></form>'+(link?'<small class="keyLink">'+link+'</small>':'')+
+    '<label>Selected model<input id="m-'+p.id+'" maxlength="150" list="choices-'+p.id+'" value="'+escapeHTML(p.model)+'"></label>'+
+    '<datalist id="choices-'+p.id+'">'+(discovered[p.id]||[]).map(m=>'<option value="'+escapeHTML(m)+'"></option>').join('')+'</datalist>'+
+    '<div class="row">'+button('providerUse','Use model',p.id,'primary')+
+    (state.account===p.id?button('discover','Discover models',p.id):'')+
+    (p.hasKey?button('providerKey','Remove key',p.id):'')+remove+'</div>')
+}
 function providerCards(){
   const kinds=Object.keys(state.bases).filter(k=>!state.localOnly||['Ollama','llama','Custom'].includes(k))
-  return panel('<h3>Saved providers</h3><p>Settings stay in this profile. Keys and selection last until server shutdown. Restart restores your .env or previous local setup. Switching sends no request.</p>'+
-    button('providerOff','Turn AI off')+(state.fixed?button('providerDefault','Use .env'):'')+
-    '<form id="newProvider"><label>Provider name<input name="label" required maxlength="50"></label><label>Service<select name="kind">'+kinds.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
-    '<label>API base · never include a key<input name="base" type="url" required></label><label>Model ID<input name="model" required maxlength="150"></label>'+
+  const choices=kinds.map(k=>'<option value="'+k+'">'+providerNames[k]+'</option>').join('')
+  const card=panel('<h3>Add a provider</h3><p>Use your own account or model server. Saving makes no network request. You can add a session key after saving.</p>'+
+    '<form id="newProvider"><label>Service<select name="kind">'+choices+'</select></label>'+
+    '<label>Configuration name · optional<input name="label" maxlength="50"></label>'+
+    '<label class="wide">Model ID<input name="model" required maxlength="150" placeholder="Exact name from your provider" autocomplete="off" spellcheck="false"></label>'+
+    '<label class="wide">API base · never include a key<input name="base" type="url" required autocomplete="off" spellcheck="false"></label>'+
     '<label>Capability<select name="mode"><option value="answers">Answers only</option><option value="tools">Can propose tools</option></select></label>'+
-    '<label>Response<select name="response"><option>Regular</option><option>Streaming</option></select></label><button class="primary">Save configuration</button></form>')+
-    state.providers.map(p=>panel('<h3>'+escapeHTML(p.label)+(p.id===state.account?' · Active':'')+'</h3><p>'+escapeHTML(p.kind+' · '+p.base)+'</p><small>'+escapeHTML(p.status)+' · '+(p.hasKey?'Session key set':'No key')+' · '+(p.answerOnly?'Answers only':'Tools')+(p.stream?' · Streaming':'')+'</small>'+
-      '<form data-key-id="'+p.id+'" autocomplete="off"><label>Session API key<input type="password" name="key" autocomplete="new-password" required minlength="8"></label><button>Set or replace key</button></form>'+
-      '<label>Selected model<input id="m-'+p.id+'" list="choices-'+p.id+'" value="'+escapeHTML(p.model)+'"></label><datalist id="choices-'+p.id+'">'+(discovered[p.id]||[]).map(m=>'<option value="'+escapeHTML(m)+'"></option>').join('')+'</datalist>'+
-      '<div class="row">'+button('providerUse','Use model',p.id,'primary')+(state.account===p.id?button('discover','Discover models',p.id):'')+(p.hasKey?button('providerKey','Remove key',p.id):'')+button('providerDelete','Delete configuration',p.id)+'</div>')).join('')
+    '<label>Response<select name="response"><option>Regular</option><option>Streaming</option></select></label><button class="primary">Save configuration</button></form>')
+  return state.providers.map(savedProvider).join('')+card
 }
 function bindProviders(){
   const form=$('newProvider')
   if(!form)return
-  const {kind,base}=form.elements
-  kind.onchange=()=>{base.value=state.bases[kind.value];base.readOnly=!['Custom','Ollama','llama'].includes(kind.value)}
+  const {kind,base,label}=form.elements
+  function suggestedName(){
+    const prefix=providerNames[kind.value]
+    let counter=1,name=prefix
+    while(state.providers.some(item=>item.label===name))name=prefix+' '+(++counter)
+    return name
+  }
+  kind.onchange=()=>{
+    base.value=state.bases[kind.value]
+    base.readOnly=!['Custom','Ollama','llama'].includes(kind.value)
+    base.placeholder=state.localOnly?'http://127.0.0.1:8080/v1':'https://your-provider.example/v1'
+    label.placeholder=suggestedName()
+  }
   kind.onchange()
   form.onsubmit=async e=>{
     e.preventDefault()
     const d=Object.fromEntries(new FormData(form))
-    try{await act({...d,type:'providerAdd',answerOnly:d.mode==='answers',stream:d.response==='Streaming'})}
+    d.label=d.label.trim()||suggestedName()
+    d.model=d.model.trim()
+    d.base=d.base.trim()
+    try{
+      await act({...d,type:'providerAdd',answerOnly:d.mode==='answers',stream:d.response==='Streaming'})
+      const saved=state.providers.find(item=>item.label===d.label.trim())
+      if(saved){
+        const panel=$('provider-'+saved.id)?.closest('.panel')
+        panel?.scrollIntoView({block:'start'})
+        panel?.querySelector('input[type=password]')?.focus({preventScroll:true})
+      }
+      toast('Configuration saved. Add a key if required, then choose Use model.')
+    }
     catch(err){toast(err.message)}
   }
   for(const f of document.querySelectorAll('[data-key-id]'))f.onsubmit=async e=>{
     e.preventDefault()
-    const key=f.elements.key.value
+    const key=f.elements.key.value.trim()
     f.reset()
     try{await act({type:'providerKey',id:f.dataset.keyId,key});toast('Key set for this session. Select Use model.')}
     catch(err){toast(err.message)}
   }
 }
 
-function render() {
-  if(state.stopped)desktopOperation?.abort()
+let lastFormMarkup=''
+function render(background=false) {
   if(!state)return
+  if(state.stopped)desktopOperation?.abort()
   const runs=state.runs.filter(r=>r.project===project)
   const chain=runs.filter(r=>r.thread===thread).reverse()
   const matchingThreads=()=>{
@@ -287,6 +342,19 @@ function render() {
   $('lock').hidden=true
   $('shell').hidden=false
   $('title').textContent=page
+  // Every view has a top-level heading, including an open conversation.
+  if(page==='Overview') {
+    $('title').removeAttribute('role')
+    $('title').removeAttribute('aria-level')
+  } else {
+    $('title').setAttribute('role','heading')
+    $('title').setAttribute('aria-level','1')
+  }
+  $('page').dataset.page=page
+  $('welcome').hidden=!!state.onboarded
+  $('returning').hidden=!state.onboarded
+  $('greeting').textContent=state.stopped?'Resume the workspace before starting a new objective.':
+    state.model?'Describe a goal or choose a local tool.':'Start with a local tool or connect your own AI model.'
   $('project').innerHTML=state.projects.map(p=>'<option value="'+p.id+'">'+escapeHTML(p.name)+'</option>').join('')
   $('project').value=project
   $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
@@ -301,14 +369,18 @@ function render() {
   updateHint()
   showAttachment()
   $('model').textContent=state.account?state.providerLabel+' · '+state.model:state.model||'Local tools'
+  $('model').title=state.model?'Change model · '+state.model:'Use a local or hosted AI model'
   $('destination').textContent=state.model?'Model destination · '+(state.providerLabel?state.providerLabel+' · ':'')+(state.base||state.endpoint):''
   $('picker').innerHTML=['calc','brief','stats','save','find',...(state.model?['delegate']:[]),...(state.skills.length?['skill']:[]),...Object.keys(state.connections),...(state.browser?['browse']:[]),...(state.mcp?['mcp']:[]),...(state.patchRoot?['patch']:[]),...(state.codeRoot?['code']:[]),...(state.filesRoot?['list','read','create','edit']:[]),...(state.workspace?['shell']:[])].map(t=>button('tool','/'+t,t)).join('')
   let view='',after=''
   if(page==='Overview') {
-    after=cards()+'<h3>Recent activity</h3>'+list(runs.slice(0,4),'Your first run will appear here.')
-    if(!state.onboarded)view=panel('<strong class="setupTitle">Set up this workspace</strong><p>Try local tools now, or connect a model for open-ended questions. Sensitive actions require approval.</p>'+
-      '<small>Model · '+escapeHTML(state.model||'Off')+' · Terminal '+(state.workspace?'requires review':'off')+' · Text files '+(state.filesRoot?'require review':'off')+'</small>'+
-      '<div class="row">'+button('create','Create project')+button('go','Choose model','Providers')+button('go','Review access','Settings')+button('onboard','Done','','primary')+'</div>')
+    after=cards()
+    if(!state.onboarded)after+=panel('<div class="row"><strong class="setupTitle">Set up this workspace</strong>'+button('onboard','Done','','flat')+'</div>'+
+      '<p>Local tools are ready. <a href="/tour" target="_blank" rel="noopener noreferrer">Take a quick tour</a></p>'+
+      '<div class="row setupActions">'+button('go',icon('Providers')+'Choose model','Providers')+
+      (state.localOnly?'':button('go',icon('Integrations')+'Connect apps','Integrations'))+button('go',icon('Settings')+'Review access','Settings')+'</div>')
+    if(runs.length)after+='<div class="row activity"><h3>Recent activity</h3><div class="spacer"></div>'+button('go','All runs','Runs','flat')+'</div>'+list(runs.slice(0,4))
+    else if(state.onboarded)after+=panel('<div class="row"><strong>Start a project</strong>'+button('create','Create project')+'</div><p>Group related conversations, tasks and notes.</p>')
     if(pending.length)view+=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
   }
   if(page==='Conversations'){
@@ -328,23 +400,30 @@ function render() {
   if(page==='Projects')view=head('Projects','Keep conversations and notes together on this device.')+button('create','New project','','primary')+state.projects.map(p=>panel('<div class="row"><strong>'+escapeHTML(p.name)+'</strong>'+button('open','Open',p.id)+(p.id!=='personal'?button('deleteProject','Delete',p.id,'danger'):'')+'</div><small>'+state.runs.filter(r=>r.project===p.id).length+' runs</small>')).join('')
   if(page==='Projects')view+=taskBoard(state.projects.find(p=>p.id===project))
   if(page==='Knowledge')view=head('Knowledge','Search saved notes with /find. Model access requires approval.')+button('note','Add note','','primary')+state.notes.filter(n=>n.project===project).map(n=>panel('<div class="copy">'+escapeHTML(n.text)+'</div><div class="row"><small>'+time(n.at)+'</small><div class="spacer"></div>'+button('editNote','Edit',n.id)+button('deleteNote','Delete',n.id)+'</div>')).join('')
-  if(page==='Providers')view=head('Providers','Local commands work without a model.')+panel('<strong>'+escapeHTML(state.model||'No AI model configured')+'</strong><p>'+escapeHTML(state.endpoint||'For offline AI, start a compatible model server on this device.')+'</p>'+(state.model?button('probe','Test connection'):'')+
-    '<h3>Configure in .env and restart</h3><pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre><p>Use an OpenAI-compatible chat endpoint, or set NOTX_PROVIDER=ollama with a server root URL. Remote providers require HTTPS and may charge for use. Set NOTX_API_KEY in .env if needed. General prompts and up to eight selected turns go to the configured server.</p>')
+  if(page==='Providers')view=head('Providers','You choose the model. Notes and built-in tools work without one.')+
+    panel('<div class="row"><strong>'+escapeHTML(state.model||'Local tools only')+'</strong>'+
+      (state.model?button('probe','Test connection')+button('providerOff','Turn AI off'):'')+
+      (state.fixed?button('providerDefault','Use .env'):'')+'</div>'+
+      (state.model?'<p>'+escapeHTML(state.base||state.endpoint)+'</p>':'')+
+      (state.localOnly?'<p>Local only mode allows loopback model servers. A separate model server may use the internet.</p>':
+        '<p>Hosted models receive your prompts and selected context and may charge for usage. Session keys stay in memory until shutdown.</p>')+
+      '<details data-run="provider-help"><summary>Server defaults and privacy</summary><p>Saved configurations stay in this profile. Restarting restores the server configuration or the last local setup. Up to eight earlier turns may be sent for context.</p>'+
+      '<p>For a server default, configure .env and restart. Use a compatible chat endpoint or set NOTX_PROVIDER=ollama with the server root.</p>'+
+      '<pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre></details>')
   if(page==='Providers')view+=providerCards()
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Protocol<select name="adapter"><option value="openai">OpenAI compatible / llama.cpp</option><option value="ollama">Ollama native</option></select></label><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model capability<select name="mode"><option value="tools">Can propose tools</option><option value="answers">Answers only</option></select></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
-  if(page==='Integrations'){
-    const setup=state.localOnly?'<p>External integrations are disabled in local-only mode.</p>':state.telegramMode==='off'?
-      '<p>Use a dedicated bot with no webhook. Check your own numeric Telegram ID before connecting. A session ends when NotX shuts down.</p>'+button('bot','Connect Telegram','','primary'):
-      state.telegramMode==='session'?'<p>Connected for this session. Disconnecting cancels outstanding Telegram runs.</p>'+button('unbot','Disconnect Telegram','','danger'):
-      '<p>Managed by TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env. Restart after changing them.</p>'
-    view=head('Integrations','Optional services for this device.')+panel('<div class="row"><strong>Telegram</strong><span class="badge">'+escapeHTML(state.telegram)+'</span></div>'+setup+
-      '<h3>Using the bot</h3><p>Send /help in your private chat. Telegram objectives appear in Personal. Review approvals under Runs. Terminal and local files stay on this device.</p><p>Telegram requires internet and a running NotX process. For automatic connection at startup, configure .env.</p>')
-  }
-  if(page==='Integrations')for(const [name,item] of Object.entries(state.connections))
-    view+=panel('<strong>'+escapeHTML(name)+'</strong><p>'+escapeHTML(item.target)+' · '+(item.write?'Writes require approval':'Read only')+'</p>')
-  if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
-  if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
-  if(page==='Settings') {
+  if(page==='Integrations')view=integrationCards()
+  if(page==='Settings'){
+    view=head('Settings','Your workspace runs on this computer at 127.0.0.1.')+
+      panel('<div class="row"><strong>'+(state.localOnly?'Local only':'Network access')+'</strong><div class="spacer"></div>'+
+        '<a href="/tour" target="_blank" rel="noopener noreferrer">Take a quick tour</a></div>'+
+        (state.localOnly?'<p>Hosted models, external integrations and terminal access are off. A separate local model server can still use the internet.</p>':
+          '<p>Connected services may receive your prompts or messages. To disable external connections, stop this server and restart using '+
+          (state.platform==='win32'?'the <strong>NotX Agent Web (Local only)</strong> shortcut or ':'')+
+          '<code>node server.mjs --local-only</code>.</p>'))
+    if(!state.localOnly)view+=panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>'+(state.platform==='win32'?'.\\start.bat --terminal .':'node server.mjs --terminal .')+'</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')
+    view+=panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
+    view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>'+(state.platform==='win32'?'.\\start.bat --files .':'node server.mjs --files .')+'</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
     view+=panel('<h3>Local skills</h3><p>Version 1 templates use calc, stats or brief. No scripts or external requests.</p>'+
       state.skills.map(x=>'<p><strong>/skill '+escapeHTML(x.name)+'</strong> · '+escapeHTML(x.tool)+'<br>'+escapeHTML(x.description)+'</p>'+button('removeSkill','Remove',x.name)).join('')+
       button('installSkill','Install JSON template'))
@@ -357,10 +436,15 @@ function render() {
       select('length','Detail',[['brief','Brief'],['balanced','Balanced'],['detailed','Detailed']])+
       '<button class="primary">Save style</button></form>')
   }
+  // Don't replace live form controls during unrelated background updates.
+  // Only compare markup derived from public state. Never copy typed keys.
+  const settings=page==='Providers'||page==='Settings'
+  if(background&&settings&&lastFormMarkup===view)return
+  lastFormMarkup=settings?view:''
   const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
   const focused=document.activeElement
   const restore=focused?.matches('.review textarea, #connect input, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
-  const open=[...document.querySelectorAll('details[open]')].map(d=>d.dataset.run)
+  const open=[...document.querySelectorAll('details[data-run][open]')].map(d=>d.dataset.run)
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
   $('view').innerHTML=view
@@ -394,7 +478,7 @@ function render() {
     el?.focus({preventScroll:true})
     if(el&&restore.start!==null)el.setSelectionRange(restore.start,restore.end)
   }
-  for(const d of document.querySelectorAll('details'))d.open=open.includes(d.dataset.run)
+  for(const d of document.querySelectorAll('details[data-run]'))d.open=open.includes(d.dataset.run)
 
 }
 function edit(type,note) {
@@ -427,7 +511,31 @@ document.addEventListener('click',async e=>{
   const run=state.runs.find(r=>r.id===id)
   try {
     switch(action) {
-      case 'bot':$('botError').textContent='';$('botModal').showModal();break
+      case 'addService':openService(id);break
+      case 'removeService':
+        if(confirm('Forget this session and remove its destination?')) {
+          await act({type:'disconnectMessaging',service:id})
+          toast('Session disconnected.')
+        }
+        break
+      case 'composeMessage':
+        if(!state.connections[id])return toast('Refresh and check the connection first.')
+        if((drafts.get(project+'/')||'').trim()||attachments.has(project+'/'))
+          return toast('Finish your draft or remove its attachment before composing a message.')
+        go('Overview')
+        $('goal').value='/'+id+' '
+        updateHint()
+        $('goal').focus()
+        break
+      case 'bot':{
+        $('botError').textContent=''
+        $('pairHelp').open=false
+        $('copyPair').textContent='Copy command'
+        const code=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
+        $('pairCommand').textContent='/notx_pair '+code
+        $('botModal').showModal()
+        break
+      }
       case 'unbot':if(confirm('Disconnect and cancel any active Telegram runs?'))await act({type:'disconnectTelegram'});break
       case 'onboard':await act({type:'onboard'});break
       case 'runFilter':runFilter=id;render();break
@@ -522,7 +630,34 @@ document.addEventListener('click',async e=>{
   } catch(err){if(action==='probe')await refresh(true);toast(err.message)} finally {b.disabled=false}
 })
 $('botCancel').onclick=()=>$('botModal').close()
-$('botModal').onclose=()=>$('botForm').reset()
+$('botModal').onclose=()=>{
+  $('botForm').reset()
+  $('pairCommand').textContent=''
+}
+$('copyPair').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($('pairCommand').textContent)
+    $('copyPair').textContent='Copied'
+  }catch{$('botError').textContent='Select the command and copy it manually.'}
+}
+$('findOwner').onclick=async()=>{
+  if($('botConnect').disabled||!$('botToken').reportValidity())return
+  $('botConnect').disabled=$('botCancel').disabled=$('findOwner').disabled=true
+  $('botToken').readOnly=true
+  $('botError').textContent='Checking for the pairing message…'
+  try{
+    const data=await api('/action',{type:'findTelegramOwner',token:$('botToken').value.trim(),
+      code:$('pairCommand').textContent.split(' ')[1]})
+    $('pairHelp').open=false
+    $('botOwner').value=data.owner
+    $('botOwner').focus()
+    $('botError').textContent='ID found. Check it before connecting.'
+  }catch(error){$('botError').textContent=error.message}
+  finally{
+    $('botConnect').disabled=$('botCancel').disabled=$('findOwner').disabled=false
+    $('botToken').readOnly=false
+  }
+}
 $('botModal').oncancel=e=>{if($('botConnect').disabled)e.preventDefault()}
 $('botForm').onsubmit=async e=>{
   e.preventDefault()
@@ -534,6 +669,7 @@ $('botForm').onsubmit=async e=>{
     $('botToken').value=''
     await request
     $('botModal').close()
+    document.querySelector('[data-action="unbot"]')?.focus()
     toast('Bot verified. Check the connection status.')
   } catch(error){$('botError').textContent=error.message}
   finally{$('botConnect').disabled=$('botCancel').disabled=false}
@@ -612,11 +748,115 @@ function showAttachment(){
   $('attachment').hidden=!file
   $('attachment').innerHTML=file?'<details><summary>'+escapeHTML(file.name)+'</summary><pre>'+escapeHTML(file.text)+'</pre></details>'+button('detach','Remove attachment'):''
 }
+function integrationCards(){
+  const title=head('Integrations','Choose where to work. The local server must stay open for connections to work.')
+  if(state.localOnly)return title+panel('<strong>Local-only mode</strong><p>External integrations are disabled. No messaging services will be contacted.</p>')
+  const intro='<div class="notice">'+icon('device')+'<span>Session tokens stay in memory. Review channel posts and business messages before sending.</span></div>'
+  function service(name,label,status,body){
+    return '<section class="panel service"><div class="row"><span class="serviceIcon">'+icon(name)+'</span><h3>'+label+'</h3><div class="spacer"></div><span class="badge">'+escapeHTML(status)+'</span></div>'+body+'</section>'
+  }
+  const tg=state.telegramMode==='off'?
+    '<p>Send goals from your private chat and get replies. Approvals stay in the browser. Create a bot with <a target="_blank" rel="noreferrer noopener" href="https://t.me/BotFather">BotFather<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>.</p>'+button('bot','Connect Telegram','','primary'):
+    '<p>Send /help in your private chat. Review pending requests under Runs. Telegram uses the Personal project.</p>'+
+    (state.telegramMode==='session'?button('unbot','Disconnect Telegram','','danger'):'<small>Managed by the server. Edit the Telegram settings in .env and restart.</small>')
+  let html=title+intro+service('telegram','Telegram',state.telegram,tg)
+  for(const [id,name] of [['discord','Discord'],['whatsapp','WhatsApp Business']]){
+    const item=state.connections[id]
+    const label=item?(item.session?'Verified session':'Server settings'):'Not configured'
+    const chat=id==='discord'&&state.discordChat
+    const text=id==='discord'?'Review each post to one server channel. You can also enable private bot replies.':
+      'Reply to one opted-in recipient with the Meta Cloud API. Outbound only.'
+    const detail=chat?'<div class="dm"><strong>'+escapeHTML(chat.status)+'</strong><p>Owner '+escapeHTML(chat.owner)+
+      ' · Try <code>!notx /calc 8 * 7</code> in a DM with your bot. Only your private chat receives automatic replies.</p></div>':''
+    const destination=item?(id==='discord'?'Channel '+item.target:'Recipient +'+item.target):null
+    const controls=item?'<p class="address">'+escapeHTML(destination)+(item.sender?' · Sender ID '+escapeHTML(item.sender):'')+'</p>'+
+      '<div class="row">'+button('composeMessage','Draft message',id,'primary')+
+      (item.session?button('removeService','Disconnect',id,'danger'):'<small>Managed in .env</small>')+'</div>':
+      button('addService','Connect '+name,id,'primary')
+    html+=service(id,name,label,'<p>'+text+'</p>'+detail+controls)
+  }
+  const git=state.connections.github
+  if(git)html+=panel('<strong>GitHub</strong><p>'+escapeHTML(git.target)+' · '+(git.write?'Writes require approval':'Read only')+'</p>')
+  return html
+}
+
+function openService(service){
+  const discord=service==='discord'
+  $('serviceForm').reset()
+  $('serviceForm').dataset.service=service
+  $('serviceForm').dataset.review=state.review
+  $('chatFields').disabled=$('chatFields').hidden=true
+  $('dmModel').textContent=state.model?
+    'Questions and recent chat context go to '+state.model+' at '+(state.base||state.endpoint)+'. Usage charges may apply. Private chat cannot access your notes, files or terminal.':
+    'Use /calc, /brief or /stats. To ask AI questions, choose a model before connecting private chat.'
+  $('serviceTitle').textContent=discord?'Connect Discord':'Connect WhatsApp Business'
+  $('serviceKeyLabel').textContent=discord?'Discord bot token':'WhatsApp access token'
+  $('discordFields').disabled=$('discordFields').hidden=!discord
+  $('whatsappFields').disabled=$('whatsappFields').hidden=discord
+  $('serviceError').textContent=''
+  $('serviceModal').showModal()
+}
+$('privateChat').onchange=()=>{
+  const enabled=$('privateChat').checked
+  $('chatFields').disabled=$('chatFields').hidden=!enabled
+  if(enabled)$('serviceForm').elements.chatOwner.focus()
+}
+$('serviceModal').onclose=()=>$('serviceForm').reset()
+$('serviceModal').oncancel=event=>{if($('serviceConnect').disabled)event.preventDefault()}
+$('serviceCancel').onclick=()=>$('serviceModal').close()
+$('serviceForm').onsubmit=async event=>{
+  event.preventDefault()
+  if($('serviceConnect').disabled)return
+  const form=event.currentTarget
+  const data=Object.fromEntries(new FormData(form))
+  form.elements.token.value=''
+  $('serviceConnect').disabled=$('serviceCancel').disabled=true
+  $('serviceError').textContent='Checking access…'
+  try{
+    await act({...data,token:data.token.trim(),consent:!!data.consent,service:form.dataset.service,
+      privateChat:!!data.privateChat,review:form.dataset.review,type:'connectMessaging'})
+    $('serviceModal').close()
+    document.querySelector('[data-action="composeMessage"][data-id="'+form.dataset.service+'"]')?.focus()
+    toast(data.privateChat?'Channel verified. Check private chat status.':'Access verified for this session. No message sent.')
+  }catch(e){$('serviceError').textContent=e.message}
+  finally{$('serviceConnect').disabled=$('serviceCancel').disabled=false}
+}
+$('filmOpen').onclick=()=>{
+  const player=$('movie')
+  $('film').showModal()
+  if(!player.hasAttribute('src')){
+    player.poster='/poster.webp'
+    player.src='/after-dark.mp4'
+  }
+  if(player.error) {
+    $('filmError').hidden=true
+    player.load()
+  }
+  if(player.ended)player.currentTime=0
+  player.play().catch(()=>{}) // Native controls remain available.
+}
+$('movie').onerror=()=>$('filmError').hidden=false
+$('film').onclose=()=>$('movie').pause()
+$('filmClose').onclick=()=>$('film').close()
+$('film').onclick=event=>{
+  if(event.target!==$('film'))return
+  const {left,right,top,bottom}=$('film').getBoundingClientRect()
+  if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)$('film').close()
+}
+
+// Pasting a fresh launch link into an already locked tab only changes the hash.
+// Reload once to exchange the new fragment without leaving it in the address bar.
+const launchFragment=()=>/^#[-_a-zA-Z0-9]{43}$/.test(location.hash)
+addEventListener('hashchange',()=>{
+  if(launchFragment())location.reload()
+})
 async function boot(){
-  const key=location.hash.slice(1)
+  const key=launchFragment()?location.hash.slice(1):''
+  const entry={'/providers':'Providers','/integrations':'Integrations','/settings':'Settings'}[location.pathname]
   history.replaceState(null,'','/')
   if(key)await api('/login',{key})
   await refresh(true)
+  if(entry)go(entry)
   setInterval(async()=>{
     if(!state||document.hidden||busy||document.body.classList.contains('drawer'))return
     try{await refresh()}catch{last='';$('status').textContent='Disconnected';$('status').classList.add('off')}

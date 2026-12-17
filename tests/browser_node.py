@@ -48,9 +48,39 @@ def exercise(browser, url, width):
         page.locator("#send").click()
         expect(page.locator("#goal")).to_have_value("")
 
+    film_requests = []
+    page.on("request", lambda req: film_requests.append(req.method) if req.url.endswith("/after-dark.mp4") else None)
+    if width == 320:
+        # Pasting the printed private link into an open locked tab is a fragment navigation.
+        page.goto(url.split("#")[0] + "tour")
+        expect(page.locator("#lockText")).to_contain_text("private")
     page.goto(url)
     expect(page.locator("#goal")).to_be_visible()
     assert "#" not in page.url
+    assert not film_requests
+    if width in (320, 1440):
+        player = page.locator("#movie")
+        page.locator("#filmOpen").click()
+        expect(page.locator("#film")).to_be_visible()
+        page.wait_for_function("() => document.querySelector('#movie').currentTime > 0")
+        assert film_requests and player.evaluate("v => Math.abs(v.duration-40)<0.1 && v.videoHeight>v.videoWidth")
+        player.evaluate("v => {v.textTracks[0].mode='showing'; v.currentTime=25}")
+        page.wait_for_function("""() => {
+          const v=document.querySelector('#movie')
+          return v.currentTime>=25 && !v.seeking && v.textTracks[0].cues?.length>5
+        }""")
+        fits()
+        page.keyboard.press("Escape")
+        expect(page.locator("#film")).to_be_hidden()
+        page.wait_for_function("() => document.querySelector('#movie').paused")
+        expect(page.locator("#filmOpen")).to_be_focused()
+        if width == 1440:
+            page.locator("#filmOpen").click()
+            with page.expect_download() as saved:
+                page.get_by_role("link", name="Download film").click()
+            assert saved.value.suggested_filename == "NotX-After-Dark.mp4"
+            assert saved.value.path().stat().st_size == Path("assets/film/after-dark.mp4").stat().st_size
+            page.locator("#filmClose").click()
     if width <= 900:
         page.locator("#menu").click()
         expect(page.locator("#new")).to_be_focused()
@@ -67,6 +97,28 @@ def exercise(browser, url, width):
         fits()
     if width == 320:
         expect(page.get_by_text("Set up this workspace")).to_be_visible()
+        with page.expect_popup() as popup:
+            page.get_by_role("link", name="Take a quick tour").click()
+        guide = popup.value
+        guide.set_default_timeout(8000)
+        expect(guide.get_by_role("heading", level=1)).to_contain_text("You set the goal.")
+        assert guide.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        guide.locator("[data-decision=yes]").click()
+        expect(guide.locator(".outcome")).to_contain_text("applied to the sample")
+        guide.locator("#reset-demo").click()
+        guide.locator("[data-decision=no]").click()
+        expect(guide.locator(".outcome")).to_contain_text("Declined")
+        guide.locator("#notes").click()
+        guide.locator("#note-query").fill("unmatched")
+        expect(guide.locator(".empty")).to_contain_text("No matches")
+        guide.locator("[aria-controls=stats-panel]").click()
+        guide.locator("#draft").fill("Example text")
+        expect(guide.locator("output")).to_contain_text("2 words")
+        for route in ("providers", "integrations", "settings"):
+            guide.locator('a[href="/' + route + '"]').first.click()
+            expect(guide.locator("#title")).to_have_text(route.title())
+            guide.go_back()
+        guide.close()
         page.locator('[data-action="onboard"]').click()
     expect(page.get_by_text("Set up this workspace")).to_be_hidden()
     fits()
@@ -84,6 +136,17 @@ def exercise(browser, url, width):
     page.get_by_role("button", name="Connect Telegram").click()
     expect(page.locator("#botModal")).to_be_visible()
     page.locator("#botCancel").click()
+    for service in ("Discord", "WhatsApp Business"):
+        page.get_by_role("button", name="Connect " + service).click()
+        expect(page.locator("#serviceTitle")).to_have_text("Connect " + service)
+        if service == "Discord":
+            page.locator("#privateChat").check()
+            expect(page.locator("#chatFields")).to_be_visible()
+        page.locator("#serviceForm [name=token]").fill("private-cancelled-value")
+        assert page.locator("#serviceModal").evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.keyboard.press("Escape")
+        expect(page.locator("#serviceForm [name=token]")).to_have_value("")
+        fits()
     visit("Overview")
     page.locator("#file").set_input_files({"name":"notes.txt","mimeType":"text/plain","buffer":b"/save test"})
     expect(page.locator("#attachment")).to_contain_text("notes.txt")
@@ -217,6 +280,98 @@ def providers(browser, link, root):
         server.server_close()
 
 
+def messaging(browser, root):
+    folder = root / "messaging"
+    folder.mkdir()
+    fixture = Path(__file__).with_name("browser-messaging.mjs").read_text()
+    trace = folder / "calls.txt"
+    trace.touch()
+    process = subprocess.Popen(
+        ["node", "--input-type=module", "--eval", fixture],
+        stdout=subprocess.PIPE, text=True, env={**os.environ, "NOTX_BROWSER_TEST_FOLDER": str(folder)},
+    )
+    context = browser.new_context(viewport={"width": 1120, "height": 840})
+    try:
+        url = next(line.strip() for line in process.stdout if line.startswith("http"))
+        if os.environ.get("GITHUB_ACTIONS"):
+            print("::add-mask::" + url.split("#")[1], flush=True)
+        page = context.new_page()
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(url)
+        page.get_by_role("button", name="Connect apps").click()
+        page.get_by_role("button", name="Connect Telegram").click()
+        secret = "42:" + os.urandom(16).hex()
+        page.locator("#botToken").fill(secret)
+        page.locator("#pairHelp summary").click()
+        command = page.locator("#pairCommand").text_content()
+        assert command.startswith("/notx_pair ")
+        (folder / "fixture-dm.txt").write_text(command)
+        page.locator("#findOwner").click()
+        expect(page.locator("#botOwner")).to_have_value("77")
+        expect(page.locator("#botModal")).to_be_visible()
+        page.locator("#botConnect").click()
+        expect(page.locator("#botModal")).to_be_hidden()
+        expect(page.locator("#botToken")).to_have_value("")
+        page.get_by_role("button", name="Disconnect Telegram").click()
+        expect(page.get_by_role("button", name="Connect Telegram")).to_be_visible()
+        keys = [secret, command]
+        sent = []
+        for service, name, destination in (("discord", "Discord", "123456789012345678"),
+                                           ("whatsapp", "WhatsApp Business", "12025550123")):
+            form = page.locator("#serviceForm")
+            page.get_by_role("button", name="Connect " + name).click()
+            if service == "discord":
+                form.locator("[name=channel]").fill(destination)
+                expect(form.locator("#chatFields")).to_be_hidden()
+                form.locator("#privateChat").check()
+                form.locator("[name=chatOwner]").fill("987654321098765432")
+                form.locator("[name=token]").fill("invalid-browser-key")
+                form.locator("#serviceConnect").click()
+                expect(form.locator("#serviceError")).to_contain_text("Could not verify")
+                expect(form.locator("[name=token]")).to_have_value("")
+            else:
+                form.locator("[name=phoneId]").fill("12345001")
+                form.locator("[name=to]").fill(destination)
+            keys.append(os.urandom(24).hex())
+            form.locator("[name=token]").fill(keys[-1])
+            if service == "whatsapp":
+                assert not form.evaluate("f => f.checkValidity()")
+                form.locator("[name=consent]").check()
+            assert form.evaluate("f => f.checkValidity()")
+            form.locator("#serviceConnect").click()
+            expect(page.locator("#serviceModal")).to_be_hidden()
+            expect(form.locator("[name=token]")).to_have_value("")
+            expect(page.get_by_text("Verified session", exact=True)).to_be_visible()
+            if service == "discord":
+                expect(page.locator(".dm")).to_contain_text("Listening for your DMs")
+            page.get_by_role("button", name="Draft message").click()
+            expect(page.locator("#goal")).to_have_value("/" + service + " ")
+            page.locator("#goal").fill("/" + service + " Hello from the browser")
+            page.locator("#send").click()
+            expect(page.locator(".review")).to_contain_text(destination)
+            expect(page.locator(".review")).to_contain_text("Hello from the browser")
+            assert trace.read_text().splitlines() == sent
+            page.get_by_role("button", name="Approve once").click()
+            expect(page.locator(".copy").last).to_contain_text("accepted message")
+            sent.append(service)
+            assert trace.read_text().splitlines() == sent
+            page.locator('nav button[data-id="Integrations"]').click()
+            page.get_by_role("button", name="Disconnect", exact=True).click()
+            expect(page.get_by_role("button", name="Connect " + name)).to_be_visible()
+        data = page.content() + page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+        data += (folder / "workspace.json").read_text()
+        assert not any(key in data for key in keys)
+        assert not errors, errors
+        print("PASS: three messaging setups, consent, approvals, disconnect and private credentials")
+    finally:
+        context.close()
+        process.terminate()
+        process.wait(timeout=10)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
         root = Path(directory)
@@ -234,6 +389,7 @@ if __name__ == "__main__":
             for width in (320, 390, 768, 1024, 1440):
                 exercise(browser, link, width)
             providers(browser, link, root)
+            messaging(browser, root)
             browser.close()
         finally:
             process.terminate()

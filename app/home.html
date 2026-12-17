@@ -1,14 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0c0f"><title>NotX Agent Web · Local workspace</title>
+<meta name="theme-color" content="#08080a"><title>NotX Agent Web · Local workspace</title>
+<link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/instrument.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/notx.webp"><link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
 </head><body>
 <div id="lock" class="center"><img src="/notx.webp" alt=""><h1>NotX</h1><p id="lockText">Opening local workspace…</p></div>
 <div id="shell" hidden>
 <button id="shade" aria-label="Close menu"></button>
 <aside id="sidebar" aria-label="Workspace navigation">
-<div class="brand"><img src="/notx.webp" alt="">NotX</div>
+<div class="brand"><span><img src="/notx.webp" alt=""></span>NotX</div>
 <button id="new" class="primary">New objective</button>
 <label for="project">WORKSPACE</label><select id="project"></select>
 <nav id="nav" aria-label="Workspace"></nav>
@@ -19,7 +21,14 @@
 <header><button id="menu" aria-expanded="false" aria-controls="sidebar" aria-label="Open menu"></button><b id="title" tabindex="-1"></b><div class="spacer"></div><span id="status"></span><button id="stop"></button></header>
 <div id="page">
 <section id="hero">
-<div><div class="eyebrow">NOTX AGENT WEB</div><h1>What should we<br>work on<span>?</span></h1><p>Start with a question or a local tool.</p></div>
+<div class="intro">
+<div class="eyebrow">NotX Agent Web</div>
+<h1 id="welcome">Welcome to <em>NotX.</em></h1>
+<h1 id="returning" hidden>What’s <em>next?</em></h1>
+<p id="greeting">Start with a local tool or connect your own AI model.</p>
+<button id="filmOpen" type="button" aria-haspopup="dialog">
+<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1.5-.87l13 8a1 1 0 0 1 0 1.74l-13 8A1 1 0 0 1 6 20z"/></svg>Meet NotX <small>0:40</small>
+</button></div>
 <img src="/notx.webp" alt="NotX mascot">
 </section>
 <div id="view"></div>
@@ -33,7 +42,7 @@
 <input id="file" type="file" accept=".txt,.md,.csv,.json" hidden>
 <button type="button" id="tools">Tools</button>
 <button type="button" id="timer" title="Schedule objective" aria-label="Schedule objective"></button>
-<div class="spacer"></div><span id="model"></span>
+<div class="spacer"></div><button id="model" type="button" data-action="go" data-id="Providers" title="Choose a model"></button>
 <button id="send" class="primary" aria-label="Run objective"></button>
 </div>
 <div id="schedule" hidden><label>Start in browser time zone<input type="datetime-local" id="when"></label>
@@ -44,12 +53,66 @@
 </div>
 </main>
 </div>
+<dialog id="film" aria-labelledby="filmTitle">
+<div class="movieTitle">
+<div><h2 id="filmTitle">NotX <em>After Dark</em></h2><small>Product film · 40 seconds</small></div>
+<a class="iconButton" href="/after-dark.mp4" download="NotX-After-Dark.mp4" aria-label="Download film" title="Download MP4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"/></svg></a>
+<button class="iconButton" id="filmClose" type="button" autofocus aria-label="Close film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+</div>
+<video id="movie" controls playsinline preload="none" aria-label="NotX After Dark">
+<track kind="captions" label="English" srclang="en" src="/film.en.vtt">
+</video>
+<p id="filmError" role="status" hidden>Playback unavailable. Try the download button or reopen your private link.</p>
+</dialog>
+<dialog id="serviceModal" aria-labelledby="serviceTitle">
+<form id="serviceForm" autocomplete="off">
+<h2 id="serviceTitle"></h2>
+<fieldset id="discordFields" hidden disabled>
+<ol>
+<li>Open the <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer noopener">Discord Developer Portal<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>. Select your application or create one. Get a dedicated token under Bot.</li>
+<li>In Installation, set up a server install with the bot scope. Grant View Channel and Send Messages in the intended text channel.</li>
+<li>In Discord, enable Developer Mode under Advanced. Right-click the channel and copy its ID.</li>
+</ol>
+<label>Channel ID<input name="channel" type="text" inputmode="numeric" pattern="[0-9]{16,20}" maxlength="20" required></label>
+<label class="consent"><input type="checkbox" name="privateChat" id="privateChat">Also reply to my private Discord messages</label>
+<fieldset id="chatFields" hidden disabled>
+<label>Your Discord user ID<input name="chatOwner" inputmode="numeric" pattern="[0-9]{16,20}" maxlength="20" required></label>
+<p>Right-click your own profile and choose Copy User ID. Only DMs from this account that begin with <code>!notx </code> will run. NotX replies automatically in that private chat.</p>
+<p id="dmModel"></p>
+</fieldset>
+</fieldset>
+<fieldset id="whatsappFields" hidden disabled>
+<ol>
+<li>Open <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer noopener">Meta for Developers<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a> and choose the WhatsApp use case. Use a WhatsApp Business Cloud API account.</li>
+<li>In API Setup, copy the phone number ID and a token with WhatsApp management and messaging permissions. <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started" target="_blank" rel="noreferrer noopener">Meta guide<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a></li>
+<li>Use a recipient who messaged this business within the last 24 hours. Only free-form replies are supported. Meta charges may apply.</li>
+</ol>
+<label>Sender phone number ID<input name="phoneId" inputmode="numeric" pattern="[0-9]{6,24}" maxlength="24" required></label>
+<label>Recipient with country code<input name="to" inputmode="tel" placeholder="International digits, without +" pattern="[1-9][0-9]{6,14}" maxlength="15" required></label>
+<label class="consent"><input type="checkbox" name="consent" required>This recipient opted in and messaged my business within the past 24 hours.</label>
+</fieldset>
+<label><span id="serviceKeyLabel"></span><input name="token" type="password" minlength="16" maxlength="4096" autocomplete="new-password" spellcheck="false" required></label>
+<p>Verification contacts only the selected service. No message is sent. Tokens stay in server memory until disconnect or shutdown.</p>
+<p id="serviceError" role="alert"></p>
+<div class="row"><button type="button" id="serviceCancel">Cancel</button><button id="serviceConnect" class="primary">Verify and connect</button></div>
+</form>
+</dialog>
 <dialog id="botModal" aria-labelledby="botTitle">
 <form id="botForm" autocomplete="off">
 <h2 id="botTitle">Connect Telegram</h2>
+<ol>
+<li>Message <a href="https://t.me/BotFather" target="_blank" rel="noreferrer noopener">@BotFather<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>, send <code>/newbot</code> and follow the prompts. Use a dedicated bot without a webhook.</li>
+<li>Open a private chat with your bot. Use the helper below to find your user ID, or enter it directly.</li>
+</ol>
 <p>Only your private Telegram chat can submit objectives. Replies and any notes you approve will go to that account.</p>
+<label>Bot token<input id="botToken" type="password" autocomplete="new-password" maxlength="170" required></label>
+<details id="pairHelp">
+<summary>Find my Telegram ID</summary>
+<p>Copy this command and send it privately to your bot. Choose Find ID within three minutes. NotX checks pending updates with Telegram and returns only your ID.</p>
+<pre id="pairCommand" dir="ltr"></pre>
+<div class="row"><button id="copyPair" type="button">Copy command</button><button id="findOwner" type="button">Find ID</button></div>
+</details>
 <label>Owner’s numeric Telegram user ID<input id="botOwner" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required></label>
-<label>Bot token<input id="botToken" type="password" autocomplete="off" maxlength="170" required></label>
 <p>The token goes to this local server and Telegram. NotX keeps it in memory until disconnect or shutdown.</p>
 <p id="botError" role="alert"></p>
 <div class="row"><button type="button" id="botCancel">Cancel</button><button id="botConnect" class="primary">Verify and connect</button></div>

@@ -1616,3 +1616,261 @@ test('decoded tool proposals cannot persist another provider credential',async t
   assert(!JSON.stringify(await c.state()).includes(key))
   assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(key))
 })
+
+test('session Discord checks bot and channel, pins approvals, clears on disconnect',async t=>{
+  const channel='123456789012345678',token='test-discord-token-private'
+  const calls=[]
+  const c=await client(t,{transport:async(url,opt)=>{
+    assert.equal(opt.redirect,'error')
+    assert.equal(opt.headers.Authorization,'Bot '+token)
+    calls.push([url,opt.method])
+    if(url.endsWith('/users/@me'))return Response.json({id:'564738291012345678',bot:true})
+    if(url.endsWith('/channels/'+channel))return Response.json({id:channel,type:0,guild_id:'474738291012345678'})
+    assert.equal(url,'https://discord.com/api/v10/channels/'+channel+'/messages')
+    assert.deepEqual(JSON.parse(opt.body),{content:'Hello',allowed_mentions:{parse:[]}})
+    return Response.json({id:'52',channel_id:channel,content:'Hello'})
+  }})
+  const connect={type:'connectMessaging',service:'discord',token,channel}
+  const disconnect={type:'disconnectMessaging',service:'discord'}
+  const before=await c.state()
+  await c.action(connect)
+  assert.deepEqual(calls.map(c=>c[1]),['GET','GET'])
+  const after=await c.state()
+  assert.equal(after.connections.discord.target,channel)
+  assert.equal(after.connections.discord.session,true)
+  assert.notEqual(after.review,before.review)
+  assert.equal((await c.post('/action',{type:'run',goal:'/discord Hi',review:before.review})).status,409)
+  assert.equal((await c.post('/action',{type:'run',goal:'/save '+token})).status,400)
+  assert.equal((await c.post('/action',{type:'providerKey',key:token})).status,400)
+  assert.equal((await c.post('/action',{type:'connectTelegram',token,owner:'4'})).status,400)
+  const id=await c.action({type:'run',goal:'/discord Hello',review:after.review})
+  const r=await c.until(id,'approval')
+  assert.equal((await c.post('/action',disconnect)).status,409)
+  assert.equal(calls.length,2)
+  await c.action({type:'decision',id,request:r.pending.id,approve:true})
+  await c.until(id,'completed')
+  assert.equal(calls.length,3)
+  assert(!JSON.stringify(await c.state()).includes(token))
+  assert(!readFileSync(join(c.folder,'workspace.json'),'utf8').includes(token))
+  await c.action(disconnect)
+  assert.deepEqual((await c.state()).connections,{})
+  await c.action(connect)
+  assert.notEqual((await c.state()).review,after.review)
+})
+
+test('WhatsApp session verifies only the sender, requires consent, approval and private configuration',async t=>{
+  const token='private-test-whatsapp-token',phoneId='10987654321',to='12025550123'
+  const calls=[]
+  const c=await client(t,{transport:async(url,opt)=>{
+    calls.push(opt.method)
+    assert.equal(opt.headers.Authorization,'Bearer '+token)
+    if(opt.method==='GET'){
+      assert.equal(url,'https://graph.facebook.com/v23.0/'+phoneId+'?fields=id,display_phone_number')
+      return Response.json({id:phoneId,display_phone_number:'+1 202 555 0143'})
+    }
+    assert.equal(url,'https://graph.facebook.com/v23.0/'+phoneId+'/messages')
+    assert.equal(JSON.parse(opt.body).to,to)
+    return Response.json({messaging_product:'whatsapp',messages:[{id:'receipt'}]})
+  }})
+  const data={type:'connectMessaging',service:'whatsapp',phoneId,to,token,consent:true}
+  for(const invalid of [{phoneId:'bad'},{to:'+1'},{consent:false},{token:''},{service:'unknown'}]){
+    assert.equal((await c.post('/action',{...data,...invalid})).status,400)
+  }
+  assert.equal(calls.length,0)
+  await c.action(data)
+  const state=await c.state()
+  assert.equal(state.connections.whatsapp.sender,phoneId)
+  assert.equal(state.connections.whatsapp.target,to)
+  for(const approve of [false,true]){
+    const id=await c.action({type:'run',goal:'/whatsapp Update'})
+    const pending=await c.until(id,'approval')
+    assert.deepEqual(calls,['GET'])
+    await c.action({type:'decision',id,request:pending.pending.id,approve})
+    await c.until(id,approve?'completed':'denied')
+  }
+  assert.deepEqual(calls,['GET','POST'])
+  const stored=readFileSync(join(c.folder,'workspace.json'),'utf8')
+  for(const value of [to,phoneId,token])assert(!stored.includes(value))
+  assert(!JSON.stringify(await c.state()).includes(token))
+  c.close()
+  assert.deepEqual((await (await client(t,{folder:c.folder})).state()).connections,{})
+})
+
+test('session messaging respects local-only, server-managed destinations, verification failure and stop',async t=>{
+  const token='discord-opaque-test-key',channel='123456789012345678'
+  const config={type:'connectMessaging',service:'discord',token,channel}
+  for(const [env,status] of [[{NOTX_LOCAL_ONLY:'1'},403],[{NOTX_DISCORD_TOKEN:token,NOTX_DISCORD_CHANNEL:channel},409]]){
+    let calls=0
+    const c=await client(t,{env,transport:()=>{calls++}})
+    assert.equal((await c.post('/action',config)).status,status)
+    assert.equal(calls,0)
+  }
+  for(const fixture of [{bot:false},{bot:true,id:'123456789012345678',token}]){
+    const c=await client(t,{transport:async()=>Response.json(fixture)})
+    const result=await c.post('/action',config)
+    assert.equal(result.status,502)
+    assert(!(await result.text()).includes(token))
+    assert.deepEqual((await c.state()).connections,{})
+  }
+  const ready=Promise.withResolvers(),proceed=Promise.withResolvers()
+  const c=await client(t,{transport:async()=>{
+    ready.resolve()
+    await proceed.promise
+    return Response.json({bot:true,id:'123456789012345678'})
+  }})
+  const pending=c.post('/action',config)
+  await ready.promise
+  await c.action({type:'stop'})
+  await c.action({type:'resume'})
+  proceed.resolve()
+  assert.equal((await pending).status,409)
+  assert.deepEqual((await c.state()).connections,{})
+})
+
+test('opt-in launcher prefers Chrome, falls back to Windows default and never shells a URL',async()=>{
+  const {browserCommand}=await import('../launch.mjs')
+  const env={ProgramFiles:'C:\\Program Files',LOCALAPPDATA:'C:\\Users\\A B\\AppData\\Local'}
+  const url='http://127.0.0.1:8787/#'+'a'.repeat(43)
+  const chrome=env.LOCALAPPDATA+'\\Google\\Chrome\\Application\\chrome.exe'
+  assert.deepEqual(browserCommand(url,'win32',env,p=>p===chrome),[chrome,[url]])
+  assert.deepEqual(browserCommand(url,'win32',env,()=>false),['C:\\Windows\\explorer.exe',[url]])
+  assert.deepEqual(browserCommand(url,'darwin'),['/usr/bin/open',[url]])
+  assert.deepEqual(browserCommand(url,'linux'),['xdg-open',[url]])
+  assert.throws(()=>browserCommand('https://example.com'))
+})
+
+test('the local product film supports authenticated seeking, HEAD and caption playback',async t=>{
+  const app=await start({folder:temp(t),port:0,env:{NOTX_LOCAL_ONLY:'1'}})
+  t.after(app.close)
+  const url=app.origin+'/after-dark.mp4'
+  assert.equal((await fetch(url)).status,401)
+  const login=await fetch(app.origin+'/login',{method:'POST',headers:{origin:app.origin,'x-notx':'web','content-type':'application/json'},body:JSON.stringify({key:app.url.split('#')[1]})})
+  const cookie=login.headers.get('set-cookie').split(';')[0]
+  assert.equal((await fetch(url,{headers:{cookie,origin:'https://other.invalid'}})).status,403)
+  const head=await fetch(url,{method:'HEAD',headers:{cookie}})
+  assert.equal(head.headers.get('content-type'),'video/mp4')
+  const size=Number(head.headers.get('content-length'))
+  assert(size>1000000)
+  const range=range=>fetch(url,{headers:{cookie,range}})
+  const first=await range('bytes=0-15')
+  assert.equal(first.status,206)
+  assert.equal(first.headers.get('content-range'),'bytes 0-15/'+size)
+  assert.equal(Buffer.from(await first.arrayBuffer()).subarray(4,8).toString(),'ftyp')
+  const last=await range('bytes=-20')
+  assert.equal((await last.arrayBuffer()).byteLength,20)
+  for(const input of ['bytes=99999999999-','bytes=15-2','bytes=-0','bytes=1-3,5-7','bytes=-']){
+    const res=await range(input)
+    assert.equal(res.status,416)
+    assert.equal(res.headers.get('content-range'),'bytes */'+size)
+  }
+  assert.match(await (await fetch(app.origin+'/film.en.vtt')).text(),/^WEBVTT/)
+})
+
+test('private launch only forwards the desktop environment',async()=>{
+  const {browserEnvironment}=await import('../launch.mjs')
+  const desktop={Path:'C:\\Windows',LOCALAPPDATA:'C:\\User',USERPROFILE:'C:\\User',SystemRoot:'C:\\Windows',DISPLAY:':0'}
+  const result=browserEnvironment({...desktop,NOTX_API_KEY:'secret',OTHER_MODEL_KEY:'hidden',
+    TELEGRAM_BOT_TOKEN:'secret',NODE_OPTIONS:'private',NOTX_BACKUP_PASSPHRASE:'secret',SSH_AUTH_SOCK:'private'})
+  assert.deepEqual(result,desktop)
+})
+
+test('the local-only shortcut overrides enabled services and keeps the browser on loopback',async t=>{
+  const {spawn,spawnSync}=await import('node:child_process')
+  const {createInterface}=await import('node:readline')
+  const {once}=await import('node:events')
+  const folder=temp(t)
+  const env={...process.env,NOTX_HOME_DIR:folder,NOTX_LOCAL_ONLY:'0',
+    NOTX_API_BASE:'https://models.example.invalid',NOTX_MODEL:'ignored',NOTX_API_KEY:'unused-secret',
+    TELEGRAM_BOT_TOKEN:'invalid',NOTX_DISCORD_TOKEN:'invalid',NOTX_DISCORD_CHANNEL:'invalid'}
+  const check=spawnSync(process.execPath,['server.mjs','--local-only','--check'],{env,encoding:'utf8',timeout:15000})
+  assert.equal(check.status,0)
+  assert.match(check.stdout,/model off .*local only/)
+  const forbidden=spawnSync(process.execPath,['server.mjs','--terminal','.', '--local-only','--check'],{env,encoding:'utf8',timeout:15000})
+  assert.notEqual(forbidden.status,0)
+  assert.match(forbidden.stderr,/Terminal is unavailable/)
+  const child=spawn(process.execPath,['server.mjs','--local-only','--port','0'],{env,stdio:['ignore','pipe','inherit']})
+  const timer=setTimeout(()=>child.kill(),15000)
+  try {
+    let url
+    for await(const line of createInterface({input:child.stdout}))if(line.startsWith('http://')){url=new URL(line);break}
+    assert.equal(url.hostname,'127.0.0.1')
+    const headers={origin:url.origin,'Content-Type':'application/json','x-notx':'web'}
+    const login=await fetch(url.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
+    headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    const state=await (await fetch(url.origin+'/state',{headers})).json()
+    assert.equal(state.localOnly,true)
+    assert.equal(state.model,null)
+    assert.equal(state.telegramMode,'disabled')
+    assert.deepEqual(state.connections,{})
+  } finally {
+    clearTimeout(timer)
+    if(child.exitCode===null&&!child.signalCode) {
+      const exit=once(child,'exit')
+      child.kill()
+      await exit
+    }
+  }
+})
+
+test('optional Telegram ID lookup only matches a recent private code and connects after confirmation',async t=>{
+  const token='808:synthetic-bot-credential'
+  const code='f90953a572fde866da5f98bc'
+  const owner=47113,date=Math.floor(Date.now()/1000)
+  const message={text:'/notx_pair '+code,date,chat:{type:'private',id:owner},from:{id:owner,is_bot:false}}
+  const update=(update_id,details)=>({update_id,message:{...message,...details}})
+  const rows=[update(5,{chat:{type:'group',id:owner}}),update(6,{date:date-800}),
+    update(7,{from:{id:owner,is_bot:true}}),update(8,{text:'unrelated'}),update(9,{from:{id:12345,is_bot:false}})]
+  const calls=[]
+  const c=await client(t,{transport:async(url,options)=>{
+    assert.equal(options.redirect,'error')
+    const method=url.split('/').at(-1)
+    const data=options.body?JSON.parse(options.body):null
+    calls.push([method,data])
+    if(method==='getUpdates'){
+      if(data.limit===100){
+        assert.equal(data.offset,undefined)
+        return Response.json({ok:true,result:rows})
+      }
+      return Response.json({ok:true,result:[]})
+    }
+    if(method==='getMe')return Response.json({ok:true,result:{is_bot:true,id:808}})
+    throw Error('No messages expected')
+  }})
+  const find={type:'findTelegramOwner',token,code}
+  assert.equal((await c.post('/action',{...find,code:'bad'})).status,400)
+  assert.equal(calls.length,0)
+  assert.equal((await c.post('/action',find)).status,400)
+  rows.push(update(10,{}))
+  assert.deepEqual(await (await c.post('/action',find)).json(),{ok:true,owner:String(owner)})
+  assert.equal((await c.state()).telegramMode,'off')
+  assert.deepEqual(calls.map(x=>x[0]),['getUpdates','getUpdates'])
+  await c.action({type:'connectTelegram',token,owner:String(owner)})
+  assert.deepEqual(calls.map(x=>x[0]),['getUpdates','getUpdates','getMe','getUpdates'])
+  assert.equal(calls.at(-1)[1].offset,11)
+  const stored=readFileSync(join(c.folder,'workspace.json'),'utf8')
+  assert(!stored.includes(token)&&!stored.includes(code)&&!stored.includes('unrelated'))
+  assert.equal((await c.state()).runs.length,0)
+  await c.action({type:'disconnectTelegram'})
+  assert.equal(receive(initial(),update(11,{}),String(owner)),undefined)
+  const offline=await client(t,{env:{NOTX_LOCAL_ONLY:'1'},transport:()=>assert.fail()})
+  assert.equal((await offline.post('/action',find)).status,403)
+})
+
+test('local-only reopening keeps Hindi labels and disables hosted secrets and models',async t=>{
+  const folder=temp(t)
+  const normal=await client(t,{folder})
+  await normal.action({type:'providerAdd',kind:'OpenAI',label:'मेरा मॉडल',model:'example'})
+  const id=(await normal.state()).providers[0].id
+  normal.close()
+  const offline=await client(t,{folder,env:{NOTX_LOCAL_ONLY:'1'},transport:()=>assert.fail('Unexpected traffic')})
+  const card=(await offline.state()).providers[0]
+  assert.equal(card.label,'मेरा मॉडल')
+  assert.equal(card.disabled,true)
+  assert.equal((await offline.post('/action',{type:'providerKey',key:'synthetic-session-key',id})).status,403)
+  assert.notEqual((await offline.post('/action',{type:'providerUse',id})).status,200)
+  assert.equal((await offline.state()).model,null)
+  await offline.action({type:'providerAdd',kind:'Ollama',label:'स्थानीय',model:'small',base:'http://127.0.0.1:11434'})
+  const local=(await offline.state()).providers[1]
+  await offline.action({type:'providerUse',id:local.id})
+  assert.equal((await offline.state()).model,'small')
+})

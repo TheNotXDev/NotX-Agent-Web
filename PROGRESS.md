@@ -2,7 +2,7 @@
 
 **Current status** — [Current package acceptance](#current-package-acceptance). All earlier sections record historical checkpoints.
 
-TheNotXDev/NotX-Agent-Web · build/node-web-agent · PR #4, unmerged
+The standalone Windows and messaging work is tracked in [PR #5](https://github.com/TheNotXDev/NotX-Agent-Web/pull/5). See the [latest checkpoints](#windows-and-local-workspace-checkpoints) and the exact revision in [Actions](https://github.com/TheNotXDev/NotX-Agent-Web/actions). The earlier feature-branch notes below are historical.
 
 ## P02 — VERIFIED_COMPLETE
 
@@ -307,7 +307,7 @@ Live evaluation used llama.cpp on loopback, Qwen2.5-1.5B-Instruct Q4_K_M, SHA-25
 | N11 | IMPLEMENTED | Sequential isolated subtasks, budgets and cancellation verified. Semantic answer verification remains open. |
 | N12 | VERIFIED_COMPLETE | Pinned Obscura approval, real snapshot and test field read-back, isolated output and controlled cancellation. |
 | N13 | IMPLEMENTED | Actual text download and simulated save, verification and cancellation. Native picker and clipboard need interactive validation. |
-| N14 | BLOCKED | Missing authorized Discord test channel and bot. Outbound fixture only, inbound commands unsupported. |
+| N14 | BLOCKED | Live owner and test bot pending. Controlled fixtures cover channel posts and opt-in private replies. |
 | N15 | BLOCKED | Missing authorized WhatsApp Business test account and consenting recipient. Acceptance receipt fixture only. |
 | N16 | BLOCKED | Missing scoped live app test configuration and authorized write target. Repository-pinned read and comment fixtures only. |
 | N17 | IMPLEMENTED | Detects some unsupported claims using exit and file evidence. No general proof of goal completion. |
@@ -345,3 +345,22 @@ Baseline 3b3eb01263cdcb0cad1446eb1eb01acfdcd5f439 rechecked at 32/32 across 4972
 Local Linux verification passed 94 Node tests including all 90 prior tests, 30 Python tests, native install, static and protected checks, doctor and the benchmark. The packaged app passed five Chromium widths, separate unauthenticated context rejection, four saved providers, natural-language fixture proposal, approved Node execution and reviewed result sharing. Eight independent credentials were exercised through controlled transports. Internal review details and residual risks are in docs/RELEASE_REVIEW.md.
 
 The individual package table remains in effect. P08, P09, P18, N19 and R10 have additional evidence but live provider coverage is incomplete. The remaining 13 implemented packages and eight blocked packages retain their recorded gaps. Verified count remains 30/51. Release verification remains BLOCKED. Check Actions for the exact current candidate.
+
+
+## Windows and local workspace checkpoints
+
+Resume from the newest completed stage and the current Git revision. Record another checkpoint after meaningful work, before a long test run or handoff and before the context limit. When a reliable context meter is available, record progress about every ten percentage points, then at ten and five percent remaining. Otherwise use the milestones. Record what passed and what remains without tokens, launch links or personal data.
+
+| Checkpoint | Revision | Evidence |
+| --- | --- | --- |
+| Session integrations | `29b08f2` | Credential isolation, consent and destination-bound review for Discord and WhatsApp Business. |
+| Windows installer | `96a21e7` | Per-user setup, official Node archive verification, welcome and explicit browser launch. |
+| Local client and film | `77b2fac`, `6cc9d83` | Responsive navigation, model selection, subtitles and byte ranges, plus browser fixtures for every connector. |
+| First native verification | `9f4f5f5` | PR runs [49904605142](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/49904605142) and [49904605218](https://github.com/TheNotXDev/NotX-Agent-Web/actions/runs/49904605218) passed after a capacity retry. Windows checked setup, shortcut, refusal to overwrite, login, uninstall and profile retention. |
+| Private Discord DMs | `1a1404b` | Optional owner-restricted chat, answer-only model, safe local tools, identity and channel checks, heartbeats, reconnect and stop tests. |
+| Local only | `a6b6b97` | Windows shortcut and CLI option, browser environment allowlist, controlled tests for disabled services. |
+| Telegram pairing | `f3c67ea` | Optional owner ID lookup from a private challenge, manual confirmation and offset isolation. |
+| Interactive tour | `0955b24` | Sample work remains in the tab. Tour verified from 320 to 1920 px, with no non-local requests during navigation. Fixed pasting the private URL in a locked tab. |
+| Provider setup | `bb2c380` | 107 passing Node tests, static and protected checks, isolated distribution and five Chromium widths. Service forms, private setup, model switching and sending used controlled fixtures. |
+
+Before distributing a new build, verify the exact commit's Windows x64 job, both shortcuts, browser tests and the isolated package. This list supplements the acceptance register. It does not certify live providers, third-party delivery, an interactive Windows desktop, code signing or unrelated device platforms.

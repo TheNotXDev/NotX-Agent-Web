@@ -5,7 +5,7 @@
 - Mascot artwork supplied by the owner is the sole character/brand mark.
 - Do not create a standalone X emblem. X marks that are integral to the owner's original mascot artwork remain untouched.
 - Do not alter the mascot face, hood, costume, silhouette, proportions or original colours.
-- No mascot animation in this phase.
+- Keep the mascot static in the workspace. Movement in the separately commissioned product film starts only when the user chooses playback.
 - No theme chooser: one fixed dark graphite / controlled crimson system.
 
 ## Visual language
@@ -40,7 +40,7 @@ Premium operator workstation: near-black canvas, layered graphite surfaces, fine
 
 ## Interaction
 
-Every control must have a real local action or an explicit disabled/unavailable state. Focus rings must be visible. Dialogs close with Escape and restore focus. Support prefers-reduced-motion; no mascot animation or decorative motion loops in this phase.
+Every control must have a real local action or an explicit disabled/unavailable state. Focus rings must be visible. Dialogs close with Escape and restore focus. Support prefers-reduced-motion; no automatic mascot animation or decorative motion loops in this phase.
 
 ## Content and honesty
 
@@ -50,3 +50,8 @@ No fabricated metrics, testimonials, provider connection states or successful ru
 ## Launch motion
 
 The launch screen uses a single nine-second halo reveal around the static owner-provided mascot artwork. The animation is not a mascot animation and is disabled under `prefers-reduced-motion`. No looping launch animation or separate X emblem is used.
+
+
+## Standalone Node workspace
+
+The workspace opens directly at the objective field with quick local actions. The welcome panel links to a separate interactive tour. The same 40-second film is available on demand in either view. Its player uses native controls, captions, a download action and keyboard dismissal. The local client uses Inter for controls and body text, with Instrument Serif Italic reserved for short headline accents. The legacy Python bridge retains its historical layout.

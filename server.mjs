@@ -9,17 +9,26 @@ import {mutate,execute,check,configFor,complete,active,finish,uid,executionBudge
 import {openStore,decodeState} from './store.mjs'
 import {telegramManager} from './telegram.mjs'
 import {browserTool} from './browser.mjs'
-import {connectors} from './integrations.mjs'
+import {connectors,messagingSessions} from './integrations.mjs'
 import {mcpClient} from './mcp.mjs'
 import {codeIndex} from './code.mjs'
 import {fileTools,patchTools} from './files.mjs'
 import {terminal} from './terminal.mjs'
+import {openBrowser} from './launch.mjs'
+import {film,serveFilm} from './media.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
 const files=new Map([
-  ['/', ['app/home.html','text/html; charset=utf-8']],
+  ...['/','/providers','/integrations','/settings'].map(route=>[route,['app/home.html','text/html; charset=utf-8']]),
+  ['/tour',['app/tour/index.html','text/html; charset=utf-8']],
+  ['/tour.css',['app/tour/style.css','text/css; charset=utf-8']],
+  ['/tour.js',['app/tour/site.js','text/javascript; charset=utf-8']],
   ['/ui.js',['app/ui.js','text/javascript; charset=utf-8']],
   ['/ui.css',['app/ui.css','text/css; charset=utf-8']],
+  ['/inter.woff2',['assets/fonts/inter-latin-wght-normal.woff2','font/woff2']],
+  ['/instrument.woff2',['assets/fonts/instrument-serif-latin-400-italic.woff2','font/woff2']],
+  ['/poster.webp',['assets/film/after-dark.webp','image/webp']],
+  ['/film.en.vtt',['assets/film/after-dark.en.vtt','text/vtt; charset=utf-8']],
   ['/notx.webp',['assets/notx.webp','image/webp']]
 ])
 const secret=()=>randomBytes(32).toString('base64url')
@@ -38,7 +47,7 @@ async function body(req) {
   return data
 }
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
-  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch}={}) {
+  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch,discordSocket=globalThis.WebSocket}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
   check(['0','1',undefined].includes(env.NOTX_LOCAL_ONLY),'Set NOTX_LOCAL_ONLY to 0 or 1.')
   const localOnly=env.NOTX_LOCAL_ONLY==='1'
@@ -58,9 +67,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   const launch=secret(),session=secret()
   const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
     env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
-  let bot,book
+  let bot,book,messaging
   const sensitive=value=>typeof value==='string'&&
-    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value))
+    (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value)||!!messaging?.contains(value))
   const local={
     sensitive,
     integrations:localOnly?{}:connectors(env,transport),
@@ -77,7 +86,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     partial.set(id,{claim,text:sensitive(text)?'':text,count})
     streamVersion++
   }
-  const connections=Object.fromEntries(Object.entries(local.integrations).map(([key,{target,write}])=>[key,{target,write}]))
   const capabilities={onProgress,sensitive,patch:!!local.patch,shell:!!workspace,files:!!local.files}
   const candidateConfig=configFor(env)
   const fixed=localOnly&&candidateConfig&&!loopback(candidateConfig.url)?null:candidateConfig
@@ -92,7 +100,19 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     config=fixed || (saved?fromLocal(saved):null)
   }catch(error){store.close();throw error}
   if(config)Object.assign(config,capabilities)
-  const destination=()=>createHash('sha256').update(JSON.stringify([config?.url,config?.model,...(config?.scope?[config.scope]:[]),workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  const exit=new AbortController(),jobs=new Map()
+  messaging=messagingSessions({
+    sessions:local.integrations,transport,signal:exit.signal,store,wake,
+    Socket:discordSocket,protectedValue:sensitive,model:()=>config,
+    idle:()=>!jobs.size&&!store.queue().runs.length,
+    stopped:()=>store.queue().stopped,
+    blocked:token=>sensitive(token)||JSON.stringify(store.read()).includes(token),
+    changed:()=>{streamVersion++}
+  })
+  const destination=()=>{
+    const connections=messaging.view()
+    return createHash('sha256').update(JSON.stringify([config?.url,config?.model,...(config?.scope?[config.scope]:[]),workspace,local.files?.root,...(config?.answerOnly?['answer-only']:[]),...(Object.keys(connections).length?[connections]:[]),...(local.browser?[{binary:local.browser.binary,origins:local.browser.origins}]:[]),...(local.mcp?[{url:local.mcp.url,allowed:local.mcp.allowed}]:[]),...(local.patch?[{patch:local.patch.root}]:[]),...(local.code?[local.code.root]:[])])).digest('hex')
+  }
   // A scheduled prompt must not silently go to a new model or working folder after restart.
   if(store.read().runs.some(r=>r.status==='scheduled' && r.destination!==destination())) {
     store.change(s=>{
@@ -100,7 +120,6 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         finish(r,'interrupted','Model or local folder changed. Review and reschedule manually.')
     })
   }
-  const exit=new AbortController(),jobs=new Map()
   let failures=0,windowStart=performance.now()
   let origin,cookie,closed=false,probe=null
   function wake() {
@@ -109,7 +128,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     for(const [id,control] of jobs) {
       if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
     }
-    if(state.stopped){probe?.abort();bot?.cancelCheck();return}
+    if(state.stopped){probe?.abort();bot?.cancelCheck();messaging.cancel();return}
+    messaging.tick()
     for (const r of state.runs.reverse()) {
       if(jobs.size>=2) break
       if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
@@ -135,7 +155,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
       check(req.headers.host===origin.slice(7),'Loopback only.',403)
       if(req.headers.origin) check(req.headers.origin===origin,'Origin rejected.',403)
-      const file=files.get(req.url)
+      const signedIn=req.headers.cookie?.split(/; */).includes(cookie)
+      if(req.url==='/after-dark.mp4'&&['GET','HEAD'].includes(req.method)){
+        check(signedIn,'Open the private URL printed by NotX.',401)
+        return await serveFilm(req,res)
+      }
+      const file=files.get(req.url==='/tour'&&!signedIn?'/':req.url)
       if(req.method==='GET' && file) {
         const bytes=fs.readFileSync(path.join(root,file[0]))
         res.writeHead(200,{'Content-Type':file[1]})
@@ -158,7 +183,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/')
         return json(200,{ok:true})
       }
-      check(req.headers.cookie?.split(/; */).includes(cookie),'Open the private URL printed by NotX.',401)
+      check(signedIn,'Open the private URL printed by NotX.',401)
       if(req.method==='GET'&&req.url==='/state') {
         const tag=store.version()+'-'+bot.state+'-'+streamVersion
         res.setHeader('X-Workspace-Version',tag)
@@ -166,14 +191,34 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style,onboarded,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,onboarded,skills,
           providers:book.view(),bases,account:config?.account,review:destination(),providerLabel:config?.label,base:config?.base,executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections,browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections:messaging.view(),discordChat:messaging.chat(),browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
-      if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
+      if(data.type==='connectMessaging'||data.type==='disconnectMessaging'){
         check(!localOnly,'External integrations disabled.',403)
-        await bot.configure(data)
+        if(data.type==='connectMessaging'&&data.privateChat===true)
+          check(data.review===destination(),'Review the model and recipients again.',409)
+        await messaging.configure(data)
         return json(200,{ok:true})
+      }
+      const telegramSetup=data.type==='connectTelegram'||data.type==='findTelegramOwner'
+      if(telegramSetup||data.type==='providerKey'){
+        const key=telegramSetup?data.token:data.key
+        if(typeof key==='string'&&key){
+          check(!messaging.contains(key),'Use a separate token for this service.')
+          if(telegramSetup&&bot.mode==='off'){
+            check(!sensitive(key)&&!JSON.stringify(store.read()).includes(key),'Use a dedicated bot token that has never been saved to the workspace.')
+          }
+          if(data.type==='providerKey')check(!bot.containsToken?.(key)&&
+            ![env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN].some(k=>k&&key.includes(k)),
+            'Use a provider key separate from your integration tokens.')
+        }
+      }
+      if(telegramSetup||data.type==='disconnectTelegram'){
+        check(!localOnly,'External integrations disabled.',403)
+        const result=await bot.configure(data)
+        return json(200,{ok:true,...result})
       }
       for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
         check(!sensitive(value),'Remove credentials before saving.')
@@ -306,7 +351,7 @@ export async function runCli() {
     const args=process.argv.slice(2)
     if(args[0]==='start')args.shift()
     if(args.includes('--help')) {
-      console.log('notx-web [start] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
+      console.log('notx-web [start] [--open] [--local-only] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
       return
     }
     const opts={}
@@ -325,6 +370,8 @@ export async function runCli() {
         opts.profile=name
       }
       else if(arg==='--check') opts.check=true
+      else if(arg==='--open') opts.open=true
+      else if(arg==='--local-only') opts.localOnly=true
       else check(false,'Unknown option. Use --help.')
     }
     if(opts.profile) {
@@ -338,6 +385,7 @@ export async function runCli() {
       if(fs.existsSync(dot))process.loadEnvFile(dot)
       opts.env=process.env
     }
+    if(opts.localOnly)opts.env={...opts.env,NOTX_LOCAL_ONLY:'1'}
     if(opts.check) {
       executionBudget(opts.env)
       if(opts.env.NOTX_LOCAL_ONLY==='1')check(!opts.workspace,'Terminal is unavailable in local-only mode.')
@@ -350,12 +398,16 @@ export async function runCli() {
       if(opts.codeRoot)codeIndex(opts.codeRoot)
       if(opts.filesRoot)fileTools(opts.filesRoot)
       if(opts.workspace)check(fs.statSync(opts.workspace).isDirectory(),'Invalid workspace.')
+      check(fs.statSync(film).size>0,'The product film is missing.')
       for(const [name] of files.values())fs.accessSync(path.join(root,name))
       const folder=opts.folder||opts.env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web')
       const file=path.join(folder,'workspace.json')
       const saved=fs.existsSync(file)&&decodeState(fs.readFileSync(file,'utf8')).local
+      const localOnly=opts.env.NOTX_LOCAL_ONLY==='1'
+      const configured=configFor(opts.env)
+      const permitted=configured&&(!localOnly||['127.0.0.1','[::1]'].includes(new URL(configured.url).hostname))
       console.log('Node',process.version,process.platform,'· app assets OK · model',
-        (configFor(opts.env)||saved)?'configured':'off','· connectivity not tested')
+        (permitted||saved)?'configured':'off',localOnly?'· local only':'','· connectivity not tested')
       return
     }
     let app
@@ -364,7 +416,9 @@ export async function runCli() {
       if(e.code!=='EADDRINUSE'||opts.port!==undefined||opts.env.PORT)throw e
       app=await start({...opts,port:0})
     }
-    console.log('\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    console.log('\nWelcome to NotX Agent Web!\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    if(opts.env.NOTX_LOCAL_ONLY==='1')console.log('Local only · hosted models, messaging and terminal disabled')
+    if(opts.open)openBrowser(app.url)
     for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
   } catch(e){
     const reason=e.code==='EADDRINUSE'?'Port in use. Try --port 0.':

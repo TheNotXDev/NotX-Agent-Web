@@ -22,3 +22,10 @@ Use GitHub's private vulnerability reporting option if the repository enables it
 - If a credential may have been exposed, revoke or rotate it at its issuer.
 
 See [release review](docs/RELEASE_REVIEW.md) for tested controls, residual risks and remaining acceptance gates.
+
+
+## Windows preview and messaging
+
+Download the installer from a trusted successful build. It is unsigned. Check the SHA-256 against the trusted manifest. The server runs as your Windows user and prints a reusable private link until shutdown. Keep the console, browser session and OS account private. Use the **Local only** shortcut or `--local-only` to disable external model and integration traffic, browser automation, MCP and terminal capabilities. Local data remains plaintext. External links and third-party model software are independent of the server's network policy.
+
+Telegram accepts private requests from one configured owner. The optional lookup requires a recent pairing message. Discord private replies require a separate opt-in and a verified one-to-one chat with the configured owner. Use dedicated bots. Text sent through a bot can be retained by the service and your local history. Model questions can go to the configured provider. Never use these chats to transfer credentials. Each channel post and WhatsApp Business reply needs separate local review. Check the destination every time. Stop cancels pending work, but a third party may have already received an in-flight request.

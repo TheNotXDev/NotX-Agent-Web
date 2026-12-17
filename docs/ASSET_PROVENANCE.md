@@ -2,7 +2,7 @@
 
 ## NotX mascot
 
-The NotX mascot artwork is supplied by the project owner and is proprietary project material. The owner requires that it remain visually unchanged. The mascot is the NotX brand identity; no standalone X logo/emblem may be added. No animation is included in this phase.
+The NotX mascot artwork is supplied by the project owner and is proprietary project material. The owner requires that it remain visually unchanged. The mascot is the NotX brand identity; no standalone X logo/emblem may be added. The workspace uses the static artwork. The separate, opt-in product film is documented below.
 
 The NotX Agent repository currently contains an owner-provided banner at:
 - https://raw.githubusercontent.com/TheNotXDev/NotX-Agent/main/assets/notx-readme-banner.webp
@@ -64,3 +64,12 @@ The uploaded `NotX-Web-Project-Pack(1).zip` contains two exact owner-provided or
 Launch and workspace images now use `assets/notx-readme-banner.webp`, SHA-256 `3deb4fe63ddb4766d750c5be0546100e1e425f3abdeb56309dc94e00cda858d5`, copied without transcoding from Agent. The static check verifies this digest. Neither Project Pack original matches; both remain required. Do not relabel this image as either original.
 
 <!-- /coderabbit-ai-generated:v1 -->
+
+
+## Standalone workspace, Windows setup and product film
+
+- The workspace, tour, setup icon and setup banner use the project’s existing `assets/notx.webp` image. Its SHA-256 is `6820269174d65e4d7178da3f4887f49199fb5db6930ed5b33be4f53a27776181`. The setup uses the same artwork sized for the Windows icon and welcome panel. Project branding remains the owner's property.
+- The owner requested the existing *NotX After Dark* film. The installed copy is the web encode at `assets/film/after-dark.mp4` with a poster and English WebVTT captions. SHA-256 is `4c521e237bcbe7afce06fb5facd7c5a133de4351edcbda52d3510ce55c91bb8e`. It runs for 40 seconds at 864 × 1536 and 60 fps. Some interface captures retain their original frame cadence. The 3D character and camera animation use geometry evaluated in Blender. The score and sound design are original. The sample schedule and edited interface sequences illustrate use cases. They do not establish autonomous model performance.
+- Speech uses processed synthetic voices from [Kokoro-82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M), styles am_michael and am_fenrir, with the [ONNX conversion](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). Model weights and voice files are excluded. The model's Apache 2.0 license does not independently establish commercial voice clearance.
+- The tour and app serve the Latin subsets of Inter and Instrument Serif Italic locally. The SIL Open Font License 1.1 texts are in `assets/fonts/inter-LICENSE.txt` and `assets/fonts/instrument-serif-LICENSE.txt`.
+- Windows setup bundles only `node.exe` and its accompanying `LICENSE` from the official [Node.js v24.24.0 Windows x64 distribution](https://nodejs.org/dist/v24.24.0/). The build checks the ZIP against SHA-256 `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc`. The Node license is installed as `runtime/LICENSE`. NSIS is used at build time.
