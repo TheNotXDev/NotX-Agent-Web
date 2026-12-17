@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/node.test.mjs tests/discord.test.mjs && node --check app/ui.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
+    "test": "node --test tests/node.test.mjs tests/discord.test.mjs && node --check app/ui.js && node --check app/tour/site.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
     "test:native": "node tests/package-native.mjs",
     "build:windows": "node scripts/build-windows.mjs",
     "doctor": "node server.mjs --check"
@@ -19,6 +19,9 @@
   "files": [
     ".env.example",
     "app/home.html",
+    "app/tour/index.html",
+    "app/tour/style.css",
+    "app/tour/site.js",
     "app/ui.js",
     "app/ui.css",
     "assets/notx.webp",

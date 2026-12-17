@@ -19,7 +19,10 @@ import {film,serveFilm} from './media.mjs'
 
 const root=fileURLToPath(new URL('.',import.meta.url))
 const files=new Map([
-  ['/', ['app/home.html','text/html; charset=utf-8']],
+  ...['/','/providers','/integrations','/settings'].map(route=>[route,['app/home.html','text/html; charset=utf-8']]),
+  ['/tour',['app/tour/index.html','text/html; charset=utf-8']],
+  ['/tour.css',['app/tour/style.css','text/css; charset=utf-8']],
+  ['/tour.js',['app/tour/site.js','text/javascript; charset=utf-8']],
   ['/ui.js',['app/ui.js','text/javascript; charset=utf-8']],
   ['/ui.css',['app/ui.css','text/css; charset=utf-8']],
   ['/inter.woff2',['assets/fonts/inter-latin-wght-normal.woff2','font/woff2']],
@@ -157,7 +160,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         check(signedIn,'Open the private URL printed by NotX.',401)
         return await serveFilm(req,res)
       }
-      const file=files.get(req.url)
+      const file=files.get(req.url==='/tour'&&!signedIn?'/':req.url)
       if(req.method==='GET' && file) {
         const bytes=fs.readFileSync(path.join(root,file[0]))
         res.writeHead(200,{'Content-Type':file[1]})

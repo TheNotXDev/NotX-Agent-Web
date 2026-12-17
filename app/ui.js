@@ -332,7 +332,7 @@ function render(background=false) {
   if(page==='Overview') {
     after=cards()
     if(!state.onboarded)after+=panel('<div class="row"><strong class="setupTitle">Set up this workspace</strong>'+button('onboard','Done','','flat')+'</div>'+
-      '<p>Local tools are ready. Connect services only when you need them.</p>'+
+      '<p>Local tools are ready. <a href="/tour" target="_blank" rel="noopener noreferrer">Take a quick tour</a></p>'+
       '<div class="row setupActions">'+button('go',icon('Providers')+'Choose model','Providers')+
       button('go',icon('Integrations')+'Connect apps','Integrations')+button('go',icon('Settings')+'Review access','Settings')+'</div>')
     if(runs.length)after+='<div class="row activity"><h3>Recent activity</h3><div class="spacer"></div>'+button('go','All runs','Runs','flat')+'</div>'+list(runs.slice(0,4))
@@ -368,9 +368,17 @@ function render(background=false) {
   if(page==='Providers')view+=providerCards()
   if(page==='Providers'&&!state.fixed)view+=panel('<strong>Connect a local model</strong><p>Start your model server, then enter its port and exact model name. NotX tests the connection before saving. Only 127.0.0.1 is used here.</p><form id="connect"><label>Protocol<select name="adapter"><option value="openai">OpenAI compatible / llama.cpp</option><option value="ollama">Ollama native</option></select></label><label>Port<input type="number" name="port" min="1024" max="65535" value="8080" required></label><label>Model capability<select name="mode"><option value="tools">Can propose tools</option><option value="answers">Answers only</option></select></label><label>Model name<input name="name" maxlength="150" required placeholder="Name shown in your local server"></label><div class="row"><button class="primary">Test and save</button>'+(state.model?button('disconnect','Disconnect'):'')+'</div></form>')
   if(page==='Integrations')view=integrationCards()
-  if(page==='Settings')view=head('Settings','This instance is bound to 127.0.0.1.')+panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')+panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
-  if(page==='Settings')view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
-  if(page==='Settings') {
+  if(page==='Settings'){
+    view=head('Settings','Your workspace runs on this computer at 127.0.0.1.')+
+      panel('<div class="row"><strong>'+(state.localOnly?'Local only':'Network access')+'</strong><div class="spacer"></div>'+
+        '<a href="/tour" target="_blank" rel="noopener noreferrer">Take a quick tour</a></div>'+
+        (state.localOnly?'<p>Hosted models, external integrations and terminal access are off. A separate local model server can still use the internet.</p>':
+          '<p>Connected services may receive your prompts or messages. To disable external connections, stop this server and restart using '+
+          (state.platform==='win32'?'the <strong>NotX Agent Web (Local only)</strong> shortcut or ':'')+
+          '<code>node server.mjs --local-only</code>.</p>'))
+    if(!state.localOnly)view+=panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')
+    view+=panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
+    view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
     view+=panel('<h3>Local skills</h3><p>Version 1 templates use calc, stats or brief. No scripts or external requests.</p>'+
       state.skills.map(x=>'<p><strong>/skill '+escapeHTML(x.name)+'</strong> · '+escapeHTML(x.tool)+'<br>'+escapeHTML(x.description)+'</p>'+button('removeSkill','Remove',x.name)).join('')+
       button('installSkill','Install JSON template'))
@@ -791,11 +799,19 @@ $('film').onclick=event=>{
   if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)$('film').close()
 }
 
+// Pasting a fresh launch link into an already locked tab only changes the hash.
+// Reload once to exchange the new fragment without leaving it in the address bar.
+const launchFragment=()=>/^#[-_a-zA-Z0-9]{43}$/.test(location.hash)
+addEventListener('hashchange',()=>{
+  if(launchFragment())location.reload()
+})
 async function boot(){
-  const key=location.hash.slice(1)
+  const key=launchFragment()?location.hash.slice(1):''
+  const entry={'/providers':'Providers','/integrations':'Integrations','/settings':'Settings'}[location.pathname]
   history.replaceState(null,'','/')
   if(key)await api('/login',{key})
   await refresh(true)
+  if(entry)go(entry)
   setInterval(async()=>{
     if(!state||document.hidden||busy||document.body.classList.contains('drawer'))return
     try{await refresh()}catch{last='';$('status').textContent='Disconnected';$('status').classList.add('off')}

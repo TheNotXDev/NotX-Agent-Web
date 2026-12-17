@@ -50,6 +50,10 @@ def exercise(browser, url, width):
 
     film_requests = []
     page.on("request", lambda req: film_requests.append(req.method) if req.url.endswith("/after-dark.mp4") else None)
+    if width == 320:
+        # Pasting the printed private link into an open locked tab is a fragment navigation.
+        page.goto(url.split("#")[0] + "tour")
+        expect(page.locator("#lockText")).to_contain_text("private")
     page.goto(url)
     expect(page.locator("#goal")).to_be_visible()
     assert "#" not in page.url
@@ -93,6 +97,28 @@ def exercise(browser, url, width):
         fits()
     if width == 320:
         expect(page.get_by_text("Set up this workspace")).to_be_visible()
+        with page.expect_popup() as popup:
+            page.get_by_role("link", name="Take a quick tour").click()
+        guide = popup.value
+        guide.set_default_timeout(8000)
+        expect(guide.get_by_role("heading", level=1)).to_contain_text("You set the goal.")
+        assert guide.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        guide.locator("[data-decision=yes]").click()
+        expect(guide.locator(".outcome")).to_contain_text("applied to the sample")
+        guide.locator("#reset-demo").click()
+        guide.locator("[data-decision=no]").click()
+        expect(guide.locator(".outcome")).to_contain_text("Declined")
+        guide.locator("#notes").click()
+        guide.locator("#note-query").fill("unmatched")
+        expect(guide.locator(".empty")).to_contain_text("No matches")
+        guide.locator("[aria-controls=stats-panel]").click()
+        guide.locator("#draft").fill("Example text")
+        expect(guide.locator("output")).to_contain_text("2 words")
+        for route in ("providers", "integrations", "settings"):
+            guide.locator('a[href="/' + route + '"]').first.click()
+            expect(guide.locator("#title")).to_have_text(route.title())
+            guide.go_back()
+        guide.close()
         page.locator('[data-action="onboard"]').click()
     expect(page.get_by_text("Set up this workspace")).to_be_hidden()
     fits()
