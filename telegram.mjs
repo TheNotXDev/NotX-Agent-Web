@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {check,uid,addRun,stopAll,active,finish} from './engine.mjs'
 
 export function receive(s,update,owner) {
@@ -6,6 +7,7 @@ export function receive(s,update,owner) {
   const m=update.message
   if(m?.chat?.type!=='private'||String(m.from?.id)!==owner||String(m.chat.id)!==owner||m.from.is_bot||!m.text) return
   const text=m.text.trim()
+  if(/^\/notx_pair\b/i.test(text))return
   if(text==='/new'){s.telegram.thread=uid();return 'New conversation started.'}
   if(text==='/start'||text==='/help') return 'Send a goal. Local tools: /calc /stats /brief /find /save. Controls: /new /status /cancel /stop. Review permissions on localhost.'
   if(text==='/stop'){stopAll(s);return 'Emergency stop activated. Resume locally.'}
@@ -49,7 +51,7 @@ async function telegramJson(response,signal) {
   return JSON.parse(Buffer.concat(chunks).toString())
 }
 
-export function startBot(store,env,wake,signal,transport=fetch,protectedValue=()=>false) {
+export function startBot(store,env,wake,signal,transport=fetch,protectedValue=()=>false,minimumOffset=0) {
   const token=env.TELEGRAM_BOT_TOKEN,owner=env.TELEGRAM_OWNER_ID
   let cycle
   const status={state:'Not configured',pause(){cycle?.abort()}}
@@ -60,8 +62,9 @@ export function startBot(store,env,wake,signal,transport=fetch,protectedValue=()
   const previous=store.read().telegram
   if(previous.owner!==owner||previous.botId!==botId) store.change(s=>{
     for(const r of s.runs) if(r.source==='telegram') r.notified='retired'
-    s.telegram={thread:uid(),offset:0,owner,botId}
+    s.telegram={thread:uid(),offset:minimumOffset,owner,botId}
   })
+  else if(previous.offset<minimumOffset)store.change(s=>{s.telegram.offset=minimumOffset})
   async function call(method,body) {
     const request=AbortSignal.any([signal,cycle.signal,AbortSignal.timeout(18000)])
     request.throwIfAborted()
@@ -117,7 +120,8 @@ export function startBot(store,env,wake,signal,transport=fetch,protectedValue=()
 export function telegramManager(store,env,wake,signal,transport=fetch,protectedValue=()=>false) {
   const fixed=!!(env.TELEGRAM_BOT_TOKEN||env.TELEGRAM_OWNER_ID)
   let client=startBot(store,env,wake,signal,transport,protectedValue)
-  let controller,sessionToken,checking=null
+  let controller,sessionToken,checking=null,lookup
+  const digest=value=>createHash('sha256').update(value).digest('hex')
   return {
     get state(){return client.state},
     containsToken(value){return !!sessionToken&&value.includes(sessionToken)},
@@ -145,12 +149,34 @@ export function telegramManager(store,env,wake,signal,transport=fetch,protectedV
       check(!controller,'Disconnect the existing bot first.',409)
       check(!store.read().stopped,'Resume NotX first.',409)
       const {token,owner}=data
-      check(validOwner(owner),'Enter your positive numeric Telegram user ID.')
+      const finding=data.type==='findTelegramOwner'
+      if(finding)check(typeof data.code==='string'&&/^[a-f0-9]{24}$/.test(data.code),'Reopen Telegram setup for a fresh code.')
+      else check(validOwner(owner),'Enter your positive numeric Telegram user ID.')
       check(typeof token==='string'&&/^\d{1,16}:[\w-]{15,150}$/.test(token),'Check the bot token format.')
       sessionToken=token
       checking=new AbortController()
       const verification=AbortSignal.any([signal,checking.signal,AbortSignal.timeout(10000)])
       try {
+        if(finding){
+          // No offset here. Looking up an ID must not acknowledge pending updates.
+          const result=await transport('https://api.telegram.org/bot'+token+'/getUpdates',{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({limit:100,timeout:0}),
+            redirect:'error',signal:verification
+          })
+          const updates=await telegramJson(result,verification)
+          check(!verification.aborted&&!store.read().stopped,'Connection cancelled.',409)
+          if(!updates.ok||!Array.isArray(updates.result)||updates.result.length>100)throw Error()
+          const now=Date.now()/1000
+          const match=updates.result.findLast(({message:m,update_id:id})=>
+            Number.isSafeInteger(id)&&id>=0&&Number.isSafeInteger(id+1)&&
+            m?.chat?.type==='private'&&m.from?.is_bot===false&&m.from.id===m.chat.id&&
+            validOwner(String(m.from.id))&&Number.isInteger(m.date)&&Math.abs(now-m.date)<=180&&
+            m.text==='/notx_pair '+data.code)
+          check(match,'No recent private pairing message found.',400)
+          const owner=String(match.message.from.id)
+          lookup={key:digest(token),owner,offset:match.update_id+1}
+          return {owner}
+        }
         const reply=await transport('https://api.telegram.org/bot'+token+'/getMe',{
           method:'POST',redirect:'error',signal:verification
         })
@@ -159,11 +185,14 @@ export function telegramManager(store,env,wake,signal,transport=fetch,protectedV
           'Telegram did not verify this bot.',400)
         check(!verification.aborted&&!store.read().stopped,'Connection cancelled.',409)
         const pending=new AbortController()
+        const offset=lookup?.key===digest(token)&&lookup.owner===owner?lookup.offset:0
+        lookup=null
         client=startBot(store,{TELEGRAM_BOT_TOKEN:token,TELEGRAM_OWNER_ID:owner},wake,
-          AbortSignal.any([signal,pending.signal]),transport,protectedValue)
+          AbortSignal.any([signal,pending.signal]),transport,protectedValue,offset)
         controller=pending
       } catch(e) {
         if(checking.signal.aborted||e.status===409)check(false,'Connection cancelled.',409)
+        if(finding)check(false,'ID not found. Send the current code in a private chat within three minutes. Check the bot token and disable other polling clients or webhooks.',400)
         if(e.status===400)check(false,'Telegram did not verify this bot.',400)
         check(false,'Telegram unavailable. Check your internet connection and bot settings.',502)
       } finally {

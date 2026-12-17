@@ -199,11 +199,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         await messaging.configure(data)
         return json(200,{ok:true})
       }
-      if(data.type==='connectTelegram'||data.type==='providerKey'){
-        const key=data.type==='connectTelegram'?data.token:data.key
+      const telegramSetup=data.type==='connectTelegram'||data.type==='findTelegramOwner'
+      if(telegramSetup||data.type==='providerKey'){
+        const key=telegramSetup?data.token:data.key
         if(typeof key==='string'&&key){
           check(!messaging.contains(key),'Use a separate token for this service.')
-          if(data.type==='connectTelegram'&&bot.mode==='off'){
+          if(telegramSetup&&bot.mode==='off'){
             check(!sensitive(key)&&!JSON.stringify(store.read()).includes(key),'Use a dedicated bot token that has never been saved to the workspace.')
           }
           if(data.type==='providerKey')check(!bot.containsToken?.(key)&&
@@ -211,10 +212,10 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
             'Use a provider key separate from your integration tokens.')
         }
       }
-      if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
+      if(telegramSetup||data.type==='disconnectTelegram'){
         check(!localOnly,'External integrations disabled.',403)
-        await bot.configure(data)
-        return json(200,{ok:true})
+        const result=await bot.configure(data)
+        return json(200,{ok:true,...result})
       }
       for(const value of [data.goal,data.text,data.name,data.description,data.template,data.attachment?.text,data.attachment?.name]) {
         check(!sensitive(value),'Remove credentials before saving.')

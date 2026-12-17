@@ -474,7 +474,15 @@ document.addEventListener('click',async e=>{
         updateHint()
         $('goal').focus()
         break
-      case 'bot':$('botError').textContent='';$('botModal').showModal();break
+      case 'bot':{
+        $('botError').textContent=''
+        $('pairHelp').open=false
+        $('copyPair').textContent='Copy command'
+        const code=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
+        $('pairCommand').textContent='/notx_pair '+code
+        $('botModal').showModal()
+        break
+      }
       case 'unbot':if(confirm('Disconnect and cancel any active Telegram runs?'))await act({type:'disconnectTelegram'});break
       case 'onboard':await act({type:'onboard'});break
       case 'runFilter':runFilter=id;render();break
@@ -569,7 +577,34 @@ document.addEventListener('click',async e=>{
   } catch(err){if(action==='probe')await refresh(true);toast(err.message)} finally {b.disabled=false}
 })
 $('botCancel').onclick=()=>$('botModal').close()
-$('botModal').onclose=()=>$('botForm').reset()
+$('botModal').onclose=()=>{
+  $('botForm').reset()
+  $('pairCommand').textContent=''
+}
+$('copyPair').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($('pairCommand').textContent)
+    $('copyPair').textContent='Copied'
+  }catch{$('botError').textContent='Select the command and copy it manually.'}
+}
+$('findOwner').onclick=async()=>{
+  if($('botConnect').disabled||!$('botToken').reportValidity())return
+  $('botConnect').disabled=$('botCancel').disabled=$('findOwner').disabled=true
+  $('botToken').readOnly=true
+  $('botError').textContent='Checking for the pairing message…'
+  try{
+    const data=await api('/action',{type:'findTelegramOwner',token:$('botToken').value.trim(),
+      code:$('pairCommand').textContent.split(' ')[1]})
+    $('pairHelp').open=false
+    $('botOwner').value=data.owner
+    $('botOwner').focus()
+    $('botError').textContent='ID found. Check it before connecting.'
+  }catch(error){$('botError').textContent=error.message}
+  finally{
+    $('botConnect').disabled=$('botCancel').disabled=$('findOwner').disabled=false
+    $('botToken').readOnly=false
+  }
+}
 $('botModal').oncancel=e=>{if($('botConnect').disabled)e.preventDefault()}
 $('botForm').onsubmit=async e=>{
   e.preventDefault()

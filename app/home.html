@@ -102,11 +102,17 @@
 <h2 id="botTitle">Connect Telegram</h2>
 <ol>
 <li>Message <a href="https://t.me/BotFather" target="_blank" rel="noreferrer noopener">@BotFather<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>, send <code>/newbot</code> and follow the prompts. Use a dedicated bot without a webhook.</li>
-<li>Start a private chat with the bot. Enter your own numeric Telegram user ID below. Your username and bot ID won’t work.</li>
+<li>Open a private chat with your bot. Use the helper below to find your user ID, or enter it directly.</li>
 </ol>
 <p>Only your private Telegram chat can submit objectives. Replies and any notes you approve will go to that account.</p>
-<label>Owner’s numeric Telegram user ID<input id="botOwner" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required></label>
 <label>Bot token<input id="botToken" type="password" autocomplete="new-password" maxlength="170" required></label>
+<details id="pairHelp">
+<summary>Find my Telegram ID</summary>
+<p>Copy this command and send it privately to your bot. Choose Find ID within three minutes. NotX checks pending updates with Telegram and returns only your ID.</p>
+<pre id="pairCommand" dir="ltr"></pre>
+<div class="row"><button id="copyPair" type="button">Copy command</button><button id="findOwner" type="button">Find ID</button></div>
+</details>
+<label>Owner’s numeric Telegram user ID<input id="botOwner" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required></label>
 <p>The token goes to this local server and Telegram. NotX keeps it in memory until disconnect or shutdown.</p>
 <p id="botError" role="alert"></p>
 <div class="row"><button type="button" id="botCancel">Cancel</button><button id="botConnect" class="primary">Verify and connect</button></div>

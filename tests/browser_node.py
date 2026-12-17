@@ -278,14 +278,20 @@ def messaging(browser, root):
         page.get_by_role("button", name="Connect apps").click()
         page.get_by_role("button", name="Connect Telegram").click()
         secret = "42:" + os.urandom(16).hex()
-        page.locator("#botOwner").fill("77")
         page.locator("#botToken").fill(secret)
+        page.locator("#pairHelp summary").click()
+        command = page.locator("#pairCommand").text_content()
+        assert command.startswith("/notx_pair ")
+        (folder / "fixture-dm.txt").write_text(command)
+        page.locator("#findOwner").click()
+        expect(page.locator("#botOwner")).to_have_value("77")
+        expect(page.locator("#botModal")).to_be_visible()
         page.locator("#botConnect").click()
         expect(page.locator("#botModal")).to_be_hidden()
         expect(page.locator("#botToken")).to_have_value("")
         page.get_by_role("button", name="Disconnect Telegram").click()
         expect(page.get_by_role("button", name="Connect Telegram")).to_be_visible()
-        keys = [secret]
+        keys = [secret, command]
         sent = []
         for service, name, destination in (("discord", "Discord", "123456789012345678"),
                                            ("whatsapp", "WhatsApp Business", "12025550123")):

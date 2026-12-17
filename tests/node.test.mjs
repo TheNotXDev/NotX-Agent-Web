@@ -1811,3 +1811,47 @@ test('the local-only shortcut overrides enabled services and keeps the browser o
     }
   }
 })
+
+test('optional Telegram ID lookup only matches a recent private code and connects after confirmation',async t=>{
+  const token='808:synthetic-bot-credential'
+  const code='f90953a572fde866da5f98bc'
+  const owner=47113,date=Math.floor(Date.now()/1000)
+  const message={text:'/notx_pair '+code,date,chat:{type:'private',id:owner},from:{id:owner,is_bot:false}}
+  const update=(update_id,details)=>({update_id,message:{...message,...details}})
+  const rows=[update(5,{chat:{type:'group',id:owner}}),update(6,{date:date-800}),
+    update(7,{from:{id:owner,is_bot:true}}),update(8,{text:'unrelated'}),update(9,{from:{id:12345,is_bot:false}})]
+  const calls=[]
+  const c=await client(t,{transport:async(url,options)=>{
+    assert.equal(options.redirect,'error')
+    const method=url.split('/').at(-1)
+    const data=options.body?JSON.parse(options.body):null
+    calls.push([method,data])
+    if(method==='getUpdates'){
+      if(data.limit===100){
+        assert.equal(data.offset,undefined)
+        return Response.json({ok:true,result:rows})
+      }
+      return Response.json({ok:true,result:[]})
+    }
+    if(method==='getMe')return Response.json({ok:true,result:{is_bot:true,id:808}})
+    throw Error('No messages expected')
+  }})
+  const find={type:'findTelegramOwner',token,code}
+  assert.equal((await c.post('/action',{...find,code:'bad'})).status,400)
+  assert.equal(calls.length,0)
+  assert.equal((await c.post('/action',find)).status,400)
+  rows.push(update(10,{}))
+  assert.deepEqual(await (await c.post('/action',find)).json(),{ok:true,owner:String(owner)})
+  assert.equal((await c.state()).telegramMode,'off')
+  assert.deepEqual(calls.map(x=>x[0]),['getUpdates','getUpdates'])
+  await c.action({type:'connectTelegram',token,owner:String(owner)})
+  assert.deepEqual(calls.map(x=>x[0]),['getUpdates','getUpdates','getMe','getUpdates'])
+  assert.equal(calls.at(-1)[1].offset,11)
+  const stored=readFileSync(join(c.folder,'workspace.json'),'utf8')
+  assert(!stored.includes(token)&&!stored.includes(code)&&!stored.includes('unrelated'))
+  assert.equal((await c.state()).runs.length,0)
+  await c.action({type:'disconnectTelegram'})
+  assert.equal(receive(initial(),update(11,{}),String(owner)),undefined)
+  const offline=await client(t,{env:{NOTX_LOCAL_ONLY:'1'},transport:()=>assert.fail()})
+  assert.equal((await offline.post('/action',find)).status,403)
+})

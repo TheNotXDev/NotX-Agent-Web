@@ -29,7 +29,15 @@ const transport=async(url,options)=>{
   if(origin==='https://api.telegram.org'){
     assert.equal(options.method,'POST')
     if(pathname.endsWith('/getMe'))return Response.json({ok:true,result:{is_bot:true,id:42}})
-    if(pathname.endsWith('/getUpdates'))return Response.json({ok:true,result:[]})
+    if(pathname.endsWith('/getUpdates')){
+      if(JSON.parse(options.body).limit===100){
+        const {readFileSync}=await import('node:fs')
+        const text=readFileSync(join(folder,'fixture-dm.txt'),'utf8')
+        return Response.json({ok:true,result:[{update_id:10,message:{from:{id:77,is_bot:false},
+          chat:{id:77,type:'private'},date:Math.floor(Date.now()/1000),text}}]})
+      }
+      return Response.json({ok:true,result:[]})
+    }
   }
   if(origin==='https://discord.com'){
     if(options.method==='GET'&&pathname==='/api/v10/gateway/bot')

@@ -162,6 +162,9 @@ dialog{width:min(92vw,544px);max-height:92dvh;color:inherit;padding:24px;overflo
 dialog h2{font-size:26px}
 dialog textarea{margin:18px 0}
 dialog::backdrop,#shade{background:#000b}
+#pairHelp{border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+#pairHelp summary{color:var(--red)}
+#pairCommand{font-size:13px;user-select:all}
 dialog ol{padding-left:22px;color:#c2c2cb;font-size:14px}
 dialog li{padding-left:4px;margin-bottom:9px}
 dialog label{margin:13px 0}
