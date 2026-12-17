@@ -169,9 +169,13 @@ dialog p{font-size:14px}
 dialog fieldset{margin:0;border:0;padding:0;min-width:0}
 dialog p:empty{display:none}
 dialog fieldset label:last-child{margin-bottom:0}
+.dm,#chatFields{padding:14px 16px;background:#0d0d11;border:1px solid var(--line);border-radius:13px;font-size:14px}
+.dm{margin:0 0 10px}
+.dm p{font-size:14px}
+#chatFields label{margin-top:0}
 dialog .row{justify-content:flex-end}
 .consent{display:flex;align-items:flex-start;gap:10px}
-.consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent)}
+.consent input{width:18px;flex:none;height:18px;margin:2px 0 0;accent-color:var(--accent)}
 #botError,#serviceError{color:#ffb9af}
 #film{border:1px solid #35353b;padding:0;background:var(--bg);max-height:96dvh;width:min(92vw,calc((95dvh - 80px)*9 / 16));min-width:min(294px,95vw);box-shadow:0 20px 90px #0008}
 #film::backdrop{background:#040406e8;backdrop-filter:blur(12px)}

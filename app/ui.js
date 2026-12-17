@@ -581,6 +581,7 @@ $('botForm').onsubmit=async e=>{
     $('botToken').value=''
     await request
     $('botModal').close()
+    document.querySelector('[data-action="unbot"]')?.focus()
     toast('Bot verified. Check the connection status.')
   } catch(error){$('botError').textContent=error.message}
   finally{$('botConnect').disabled=$('botCancel').disabled=false}
@@ -662,7 +663,7 @@ function showAttachment(){
 function integrationCards(){
   const title=head('Integrations','Choose where to work. The local server must stay open for connections to work.')
   if(state.localOnly)return title+panel('<strong>Local-only mode</strong><p>External integrations are disabled. No messaging services will be contacted.</p>')
-  const intro='<div class="notice">'+icon('device')+'<span>Session tokens stay in memory. Review outbound messages before sending.</span></div>'
+  const intro='<div class="notice">'+icon('device')+'<span>Session tokens stay in memory. Review channel posts and business messages before sending.</span></div>'
   function service(name,label,status,body){
     return '<section class="panel service"><div class="row"><span class="serviceIcon">'+icon(name)+'</span><h3>'+label+'</h3><div class="spacer"></div><span class="badge">'+escapeHTML(status)+'</span></div>'+body+'</section>'
   }
@@ -674,13 +675,17 @@ function integrationCards(){
   for(const [id,name] of [['discord','Discord'],['whatsapp','WhatsApp Business']]){
     const item=state.connections[id]
     const label=item?(item.session?'Verified session':'Server settings'):'Not configured'
-    const text=id==='discord'?'Post to a single server channel with your Discord bot.':'Reply to one opted-in recipient with the Meta Cloud API.'
+    const chat=id==='discord'&&state.discordChat
+    const text=id==='discord'?'Review each post to one server channel. You can also enable private bot replies.':
+      'Reply to one opted-in recipient with the Meta Cloud API. Outbound only.'
+    const detail=chat?'<div class="dm"><strong>'+escapeHTML(chat.status)+'</strong><p>Owner '+escapeHTML(chat.owner)+
+      ' · Try <code>!notx /calc 8 * 7</code> in a DM with your bot. Only your private chat receives automatic replies.</p></div>':''
     const destination=item?(id==='discord'?'Channel '+item.target:'Recipient +'+item.target):null
     const controls=item?'<p class="address">'+escapeHTML(destination)+(item.sender?' · Sender ID '+escapeHTML(item.sender):'')+'</p>'+
       '<div class="row">'+button('composeMessage','Draft message',id,'primary')+
       (item.session?button('removeService','Disconnect',id,'danger'):'<small>Managed in .env</small>')+'</div>':
       button('addService','Connect '+name,id,'primary')
-    html+=service(id,name,label,'<p>'+text+' Outbound only.</p>'+controls)
+    html+=service(id,name,label,'<p>'+text+'</p>'+detail+controls)
   }
   const git=state.connections.github
   if(git)html+=panel('<strong>GitHub</strong><p>'+escapeHTML(git.target)+' · '+(git.write?'Writes require approval':'Read only')+'</p>')
@@ -691,12 +696,22 @@ function openService(service){
   const discord=service==='discord'
   $('serviceForm').reset()
   $('serviceForm').dataset.service=service
+  $('serviceForm').dataset.review=state.review
+  $('chatFields').disabled=$('chatFields').hidden=true
+  $('dmModel').textContent=state.model?
+    'Questions and recent chat context go to '+state.model+' at '+(state.base||state.endpoint)+'. Usage charges may apply. Private chat cannot access your notes, files or terminal.':
+    'Use /calc, /brief or /stats. To ask AI questions, choose a model before connecting private chat.'
   $('serviceTitle').textContent=discord?'Connect Discord':'Connect WhatsApp Business'
   $('serviceKeyLabel').textContent=discord?'Discord bot token':'WhatsApp access token'
   $('discordFields').disabled=$('discordFields').hidden=!discord
   $('whatsappFields').disabled=$('whatsappFields').hidden=discord
   $('serviceError').textContent=''
   $('serviceModal').showModal()
+}
+$('privateChat').onchange=()=>{
+  const enabled=$('privateChat').checked
+  $('chatFields').disabled=$('chatFields').hidden=!enabled
+  if(enabled)$('serviceForm').elements.chatOwner.focus()
 }
 $('serviceModal').onclose=()=>$('serviceForm').reset()
 $('serviceModal').oncancel=event=>{if($('serviceConnect').disabled)event.preventDefault()}
@@ -710,10 +725,11 @@ $('serviceForm').onsubmit=async event=>{
   $('serviceConnect').disabled=$('serviceCancel').disabled=true
   $('serviceError').textContent='Checking access…'
   try{
-    await act({...data,token:data.token.trim(),consent:!!data.consent,service:form.dataset.service,type:'connectMessaging'})
+    await act({...data,token:data.token.trim(),consent:!!data.consent,service:form.dataset.service,
+      privateChat:!!data.privateChat,review:form.dataset.review,type:'connectMessaging'})
     $('serviceModal').close()
     document.querySelector('[data-action="composeMessage"][data-id="'+form.dataset.service+'"]')?.focus()
-    toast('Access verified for this session. No message sent.')
+    toast(data.privateChat?'Channel verified. Check private chat status.':'Access verified for this session. No message sent.')
   }catch(e){$('serviceError').textContent=e.message}
   finally{$('serviceConnect').disabled=$('serviceCancel').disabled=false}
 }

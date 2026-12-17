@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {check} from './engine.mjs'
+import {discordChat} from './discord-chat.mjs'
 
 const discordAPI='https://discord.com/api/v10'
 const graphAPI='https://graph.facebook.com/v23.0'
@@ -83,10 +84,11 @@ export function connectors(env,transport=fetch) {
 
 // The browser can bind one destination per transport for this server process.
 // Only the public description and an opaque binding ID participate in review.
-export function messagingSessions({sessions, transport, blocked, idle, stopped, signal, changed}) {
+export function messagingSessions({sessions,transport,blocked,protectedValue,idle,stopped,signal,changed,
+  Socket,store,wake,model}) {
   const tokens=new Map()
   const bindings=new Map()
-  let checking=null
+  let checking=null,chat=null,lastIdentify=0
 
   function view() {
     return Object.fromEntries(Object.entries(sessions).map(([key,{target,write}])=>
@@ -100,6 +102,7 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
     check(idle(),'Finish or cancel active and scheduled work before changing connections.',409)
     if(data.type==='disconnectMessaging') {
       check(bindings.has(service),'No browser session to disconnect. Check the server configuration.',409)
+      if(service==='discord'){chat?.close();chat=null}
       bindings.delete(service)
       tokens.delete(service)
       delete sessions[service]
@@ -111,9 +114,18 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
     check(typeof token==='string'&&/^[!-~]{16,4096}$/.test(token),'Enter the token without spaces or an authorization prefix.')
     check(!blocked(token),'Choose a separate token that has never been saved in this workspace.')
     const discord=service==='discord'
-    const {channel,phoneId,to}=data
+    const {channel,phoneId,to,chatOwner}=data
+    const privateChat=discord&&data.privateChat===true
+    const chosen=model()
+    for(const id of (discord?[channel,...(privateChat?[chatOwner]:[])]:[phoneId,to])){
+      check(typeof id==='string'&&!protectedValue(id)&&!id.includes(token),'Use identifiers without credentials.')
+    }
     if(discord) {
       check(typeof channel==='string'&&/^\d{16,20}$/.test(channel),'Enter the numeric Discord channel ID.')
+      if(privateChat) {
+        check(/^\d{16,20}$/.test(chatOwner)&&chatOwner!==channel,'Enter your personal Discord user ID.')
+        check(Date.now()-lastIdentify>=5500,'Wait a few seconds before connecting private chat again.',429)
+      }
     } else {
       check(typeof phoneId==='string'&&/^\d{6,24}$/.test(phoneId),'Enter the sender phone number ID from Meta.')
       check(typeof to==='string'&&/^[1-9]\d{6,14}$/.test(to),'Use international digits including the country code.')
@@ -128,7 +140,7 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
     const abort=AbortSignal.any([signal,controller.signal,AbortSignal.timeout(15000)])
     tokens.set(service,token)
     try {
-      let sender
+      let sender,gateway
       try {
         if(discord) {
           const me=await send(transport,discordAPI+'/users/@me',token,abort,null,'Bot')
@@ -137,6 +149,12 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
           const room=await send(transport,discordAPI+'/channels/'+channel,token,abort,null,'Bot')
           if(room?.id!==channel||![0,5].includes(room.type)||!room.guild_id)throw Error()
           sender=me.id
+          if(privateChat){
+            if(chatOwner===sender)throw Error()
+            gateway=await send(transport,discordAPI+'/gateway/bot',token,abort,null,'Bot')
+            if(gateway?.url?.replace(/\/$/,'')!=='wss://gateway.discord.gg'||gateway.shards!==1||
+               !(gateway.session_start_limit?.remaining>0))throw Error()
+          }
         } else {
           const number=await send(transport,graphAPI+'/'+phoneId+'?fields=id,display_phone_number',token,abort)
           if(number?.id!==phoneId||typeof number.display_phone_number!=='string'||!number.display_phone_number)throw Error()
@@ -149,6 +167,13 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
           'Could not verify the WhatsApp sender. Check the phone number ID and token permissions in Meta.',502)
       }
       check(!stopped()&&idle(),'Workspace changed. Review the connection again.',409)
+      if(privateChat){
+        check(chosen===model(),'The selected model changed. Review the chat setup again.',409)
+        lastIdentify=Date.now()
+        chat=discordChat({Socket,url:gateway.url,token,bot:sender,owner:chatOwner,
+          api:(route,signal,data)=>send(transport,discordAPI+route,token,signal,data,'Bot'),
+          store,wake,signal,changed,protectedValue,modelUnchanged:()=>model()===chosen})
+      }
       bindings.set(service,{session:true,sender,binding:randomUUID()})
       sessions[service]=candidate
       changed()
@@ -160,6 +185,11 @@ export function messagingSessions({sessions, transport, blocked, idle, stopped, 
   return {
     view,configure,
     contains:value=>[...tokens.values()].some(token=>value.includes(token)),
-    cancel:()=>checking?.abort()
+    chat:()=>chat?.view(),
+    tick:()=>chat?.tick(),
+    cancel:()=>{
+      checking?.abort()
+      chat?.close('Private chat stopped. Reconnect Discord to start a new session.')
+    }
   }
 }

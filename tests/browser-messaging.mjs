@@ -10,6 +10,19 @@ assert(folder)
 const record=name=>appendFileSync(join(folder,'calls.txt'),name+'\n')
 const channel='123456789012345678'
 const phoneId='12345001'
+class FixtureSocket extends EventTarget {
+  constructor(url){
+    super()
+    assert.equal(url,'wss://gateway.discord.gg/?v=10&encoding=json')
+    setImmediate(()=>this.receive({op:10,d:{heartbeat_interval:41250}}))
+  }
+  receive(payload){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(payload)}))}
+  send(value){
+    if(JSON.parse(value).op===2)this.receive({op:0,s:1,t:'READY',d:{
+      user:{id:'999999999999999999',bot:true},session_id:'browser-session',resume_gateway_url:'wss://gateway.discord.gg'}})
+  }
+  close(){}
+}
 const transport=async(url,options)=>{
   assert.equal(options.redirect,'error')
   const {pathname,origin}=new URL(url)
@@ -19,6 +32,8 @@ const transport=async(url,options)=>{
     if(pathname.endsWith('/getUpdates'))return Response.json({ok:true,result:[]})
   }
   if(origin==='https://discord.com'){
+    if(options.method==='GET'&&pathname==='/api/v10/gateway/bot')
+      return Response.json({url:'wss://gateway.discord.gg',shards:1,session_start_limit:{remaining:5}})
     if(options.method==='GET'&&pathname==='/api/v10/users/@me'){
       if(options.headers.Authorization==='Bot invalid-browser-key')return new Response('',{status:401})
       return Response.json({id:'999999999999999999',bot:true})
@@ -46,6 +61,6 @@ const transport=async(url,options)=>{
   record('unexpected')
   throw Error('Unexpected external request')
 }
-const app=await start({folder,port:0,env:{},transport})
+const app=await start({folder,port:0,env:{},transport,discordSocket:FixtureSocket})
 console.log(app.url)
 process.once('SIGTERM',app.close)

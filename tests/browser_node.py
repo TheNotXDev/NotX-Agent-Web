@@ -113,6 +113,9 @@ def exercise(browser, url, width):
     for service in ("Discord", "WhatsApp Business"):
         page.get_by_role("button", name="Connect " + service).click()
         expect(page.locator("#serviceTitle")).to_have_text("Connect " + service)
+        if service == "Discord":
+            page.locator("#privateChat").check()
+            expect(page.locator("#chatFields")).to_be_visible()
         page.locator("#serviceForm [name=token]").fill("private-cancelled-value")
         assert page.locator("#serviceModal").evaluate("el => el.scrollWidth <= el.clientWidth")
         page.keyboard.press("Escape")
@@ -290,6 +293,9 @@ def messaging(browser, root):
             page.get_by_role("button", name="Connect " + name).click()
             if service == "discord":
                 form.locator("[name=channel]").fill(destination)
+                expect(form.locator("#chatFields")).to_be_hidden()
+                form.locator("#privateChat").check()
+                form.locator("[name=chatOwner]").fill("987654321098765432")
                 form.locator("[name=token]").fill("invalid-browser-key")
                 form.locator("#serviceConnect").click()
                 expect(form.locator("#serviceError")).to_contain_text("Could not verify")
@@ -307,6 +313,8 @@ def messaging(browser, root):
             expect(page.locator("#serviceModal")).to_be_hidden()
             expect(form.locator("[name=token]")).to_have_value("")
             expect(page.get_by_text("Verified session", exact=True)).to_be_visible()
+            if service == "discord":
+                expect(page.locator(".dm")).to_contain_text("Listening for your DMs")
             page.get_by_role("button", name="Draft message").click()
             expect(page.locator("#goal")).to_have_value("/" + service + " ")
             page.locator("#goal").fill("/" + service + " Hello from the browser")

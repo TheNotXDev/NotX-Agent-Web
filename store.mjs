@@ -29,7 +29,7 @@ export function validateState(s) {
   }
   for(const n of s.notes)requireValid(id(n.id)&&projects.has(n.project)&&typeof n.text==='string')
   for(const r of s.runs){
-    requireValid(id(r.id)&&id(r.thread)&&projects.has(r.project)&&['web','telegram'].includes(r.source))
+    requireValid(id(r.id)&&id(r.thread)&&projects.has(r.project)&&['web','telegram','discord'].includes(r.source))
     requireValid(typeof r.goal==='string'&&Array.isArray(r.events)&&
       (active(r)||['failed','cancelled','denied','completed','interrupted'].includes(r.status)))
   }

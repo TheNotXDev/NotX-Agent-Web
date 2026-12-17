@@ -107,6 +107,7 @@ const connectorNames=new Set(['github','discord','whatsapp'])
 const fileActions=new Set(['list','read','create','edit'])
 function requiresApproval(name,source,direct,local) {
   check(Object.hasOwn(tools,name),'Unknown tool.',403)
+  if(source==='discord')check(direct&&['calc','stats','brief'].includes(name),'Private chat tool unavailable.',403)
   if(connectorNames.has(name)){check(local?.integrations[name]&&source==='web'&&direct,'Configure this connector for local requests.');return true}
   if(name==='browse'){check(local?.browser&&source==='web'&&direct,'Enable a trusted browser locally.');return true}
   if(name==='mcp'){check(local?.mcp&&source==='web'&&direct,'Use /mcp locally with a trusted server.');return true}
@@ -601,6 +602,9 @@ async function choose(s,r,config,requestModel) {
     check(item?.schema===1&&['calc','brief','stats'].includes(item.tool),'Choose an installed skill and include input.')
     return {name:item.tool,input:clean(item.template.replace('{{input}}',()=>match[2])),direct:true}
   }
+  // Private Discord sessions can use three built-ins and answer-only model replies.
+  // Never let a model ask for other project data or trigger privileged local tools.
+  if(r.source==='discord'&&config)config={...config,answerOnly:true}
   const direct=localAction(r.goal)
   if(direct) return {...direct,direct:true}
   check(config,'No AI model configured. Use /calc, /brief, /stats, /save or /find. See Providers for model setup.',409)

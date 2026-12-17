@@ -44,7 +44,7 @@ async function body(req) {
   return data
 }
 export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web'),
-  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch}={}) {
+  port=Number(env.PORT||8787),profile='default',workspace=null,filesRoot=null,codeRoot=null,patchRoot=null,transport=fetch,discordSocket=globalThis.WebSocket}={}) {
   check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port.')
   check(['0','1',undefined].includes(env.NOTX_LOCAL_ONLY),'Set NOTX_LOCAL_ONLY to 0 or 1.')
   const localOnly=env.NOTX_LOCAL_ONLY==='1'
@@ -99,7 +99,8 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
   if(config)Object.assign(config,capabilities)
   const exit=new AbortController(),jobs=new Map()
   messaging=messagingSessions({
-    sessions:local.integrations,transport,signal:exit.signal,
+    sessions:local.integrations,transport,signal:exit.signal,store,wake,
+    Socket:discordSocket,protectedValue:sensitive,model:()=>config,
     idle:()=>!jobs.size&&!store.queue().runs.length,
     stopped:()=>store.queue().stopped,
     blocked:token=>sensitive(token)||JSON.stringify(store.read()).includes(token),
@@ -125,6 +126,7 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       if(!state.runs.some(r=>r.id===id && r.status==='running'))control.abort()
     }
     if(state.stopped){probe?.abort();bot?.cancelCheck();messaging.cancel();return}
+    messaging.tick()
     for (const r of state.runs.reverse()) {
       if(jobs.size>=2) break
       if(!['queued','scheduled'].includes(r.status)||r.time>Date.now()||jobs.has(r.id)) continue
@@ -186,12 +188,14 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
         const {runs,projects,notes,stopped,style,onboarded,skills=[]}=store.read()
         return json(200,{runs:runs.map(({claim,context,checkpoint,approved,command,provider,phaseStarted,...r})=>({...r,stream:r.status==='running'&&partial.get(r.id)?.claim===claim?{text:partial.get(r.id)?.text,count:partial.get(r.id)?.count}:undefined,resumable:!!checkpoint&&r.destination===destination()})),projects,notes,stopped,style,onboarded,skills,
           providers:book.view(),bases,account:config?.account,review:destination(),providerLabel:config?.label,base:config?.base,executionBudget:budget,fixed:!!fixed,model:config?.model||null,endpoint:config?new URL(config.url).origin:null,
-          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections:messaging.view(),browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
+          telegram:bot.state,telegramMode:bot.mode,profile,workspace,localOnly,connections:messaging.view(),discordChat:messaging.chat(),browser:local.browser?.origins,mcp:local.mcp?.url,adapter:config?.adapter,answerOnly:!!config?.answerOnly,patchRoot:local.patch?.root||null,codeRoot:local.code?.root||null,filesRoot:local.files?.root||null,platform:process.platform,version:process.version})
       }
       check(req.method==='POST'&&req.url==='/action','Not found.',404)
       const data=await body(req)
       if(data.type==='connectMessaging'||data.type==='disconnectMessaging'){
         check(!localOnly,'External integrations disabled.',403)
+        if(data.type==='connectMessaging'&&data.privateChat===true)
+          check(data.review===destination(),'Review the model and recipients again.',409)
         await messaging.configure(data)
         return json(200,{ok:true})
       }

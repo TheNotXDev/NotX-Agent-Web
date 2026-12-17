@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/node.test.mjs && node --check app/ui.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
+    "test": "node --test tests/node.test.mjs tests/discord.test.mjs && node --check app/ui.js && node tests/static-check.mjs && node tests/protected-workspace.mjs",
     "test:native": "node tests/package-native.mjs",
     "build:windows": "node scripts/build-windows.mjs",
     "doctor": "node server.mjs --check"
@@ -37,6 +37,7 @@
     "code.mjs",
     "mcp.mjs",
     "integrations.mjs",
+    "discord-chat.mjs",
     "browser.mjs",
     "server.mjs",
     "launch.mjs",
