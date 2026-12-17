@@ -10,11 +10,16 @@ export const bases={
 export function providerBook(store,localOnly,sensitive){
   const keys=new Map(),status=new Map()
   const list=()=>store.read().providers||[]
+  function loopback(base){
+    try{return ['127.0.0.1','[::1]'].includes(new URL(base).hostname)}
+    catch{return false}
+  }
   function build(p,key){
     check(Object.hasOwn(bases,p.kind),'Unsupported provider.')
     let url
     try{url=new URL(p.base)}catch{check(false,'Invalid API base.')}
-    const local=['127.0.0.1','[::1]'].includes(url.hostname)
+    const local=loopback(p.base)
+    check(['Custom','llama','Ollama'].includes(p.kind)||p.base===bases[p.kind],'Check the provider base.')
     check(local||(!localOnly&&url.protocol==='https:'),'Remote connection disabled.')
     check(!['Ollama','llama'].includes(p.kind)||local,'Choose a loopback server.')
     const c=configFor({NOTX_PROVIDER:p.kind==='Ollama'?'ollama':'openai',NOTX_MODEL:p.model,
@@ -28,7 +33,7 @@ export function providerBook(store,localOnly,sensitive){
       check(all.length<16&&Object.hasOwn(bases,d.kind),'Choose a supported provider (limit 16).')
       const base=['Custom','llama','Ollama'].includes(d.kind)?d.base:bases[d.kind]
       check(typeof base==='string'&&base.length<=300&&/^https?:\/\/[\w.:[\]-]+(?:\/[\w.-]+)*\/?$/.test(base),'Use an API base without credentials or query parameters.')
-      check(typeof d.label==='string'&&/^[\p{L}\p{N} _.-]{1,50}$/u.test(d.label)&&d.label.trim()&&!all.some(p=>p.label===d.label.trim()),'Choose a unique provider name.')
+      check(typeof d.label==='string'&&/^[\p{L}\p{M}\p{N} _.-]{1,50}$/u.test(d.label)&&d.label.trim()&&!all.some(p=>p.label===d.label.trim()),'Choose a unique provider name.')
       check(typeof d.model==='string'&&d.model,'Enter a model ID.')
       const p={id:randomUUID(),scope:randomUUID(),kind:d.kind,base:base.replace(/\/$/,''),model:d.model,label:d.label.trim(),stream:d.stream===true,answerOnly:d.answerOnly!==false}
       build(p)
@@ -48,6 +53,7 @@ export function providerBook(store,localOnly,sensitive){
       return config
     }
     if(d.type==='providerKey'){
+      check(!d.key||!localOnly||loopback(p.base),'Hosted providers are disabled.',403)
       check(typeof d.key==='string'&&(!d.key||/^[!-~]{8,4096}$/.test(d.key)),'Check the session key.')
       check(!d.key||![...keys].some(([id,key])=>id!==p.id&&key===d.key),'Use a separate key for each configuration.')
       check(!d.key||!JSON.stringify(store.read()).includes(d.key),'Key matches saved data. Rotate it before use.')
@@ -62,7 +68,7 @@ export function providerBook(store,localOnly,sensitive){
     status.delete(p.id)
   }
   return {edit,status,contains:text=>Array.from(keys.values()).some(k=>text.includes(k)),
-    view:()=>list().map(({id,label,kind,base,model,answerOnly,stream})=>({id,label,kind,base,model,answerOnly,stream,hasKey:keys.has(id),status:status.get(id)||'Untested'}))}
+    view:()=>list().map(({id,label,kind,base,model,answerOnly,stream})=>({id,label,kind,base,model,answerOnly,stream,...(localOnly&&!loopback(base)?{disabled:true}:{}),hasKey:keys.has(id),status:status.get(id)||'Untested'}))}
 }
 export async function discover(c,transport,signal){
   const res=await transport(c.base+(c.adapter==='ollama'?'/api/tags':'/models'),{headers:auth(c),redirect:'error',signal})

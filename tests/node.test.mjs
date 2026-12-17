@@ -1855,3 +1855,22 @@ test('optional Telegram ID lookup only matches a recent private code and connect
   const offline=await client(t,{env:{NOTX_LOCAL_ONLY:'1'},transport:()=>assert.fail()})
   assert.equal((await offline.post('/action',find)).status,403)
 })
+
+test('local-only reopening keeps Hindi labels and disables hosted secrets and models',async t=>{
+  const folder=temp(t)
+  const normal=await client(t,{folder})
+  await normal.action({type:'providerAdd',kind:'OpenAI',label:'मेरा मॉडल',model:'example'})
+  const id=(await normal.state()).providers[0].id
+  normal.close()
+  const offline=await client(t,{folder,env:{NOTX_LOCAL_ONLY:'1'},transport:()=>assert.fail('Unexpected traffic')})
+  const card=(await offline.state()).providers[0]
+  assert.equal(card.label,'मेरा मॉडल')
+  assert.equal(card.disabled,true)
+  assert.equal((await offline.post('/action',{type:'providerKey',key:'synthetic-session-key',id})).status,403)
+  assert.notEqual((await offline.post('/action',{type:'providerUse',id})).status,200)
+  assert.equal((await offline.state()).model,null)
+  await offline.action({type:'providerAdd',kind:'Ollama',label:'स्थानीय',model:'small',base:'http://127.0.0.1:11434'})
+  const local=(await offline.state()).providers[1]
+  await offline.action({type:'providerUse',id:local.id})
+  assert.equal((await offline.state()).model,'small')
+})

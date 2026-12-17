@@ -150,6 +150,8 @@ details small{display:block;margin:5px 0}
 #newProvider input,#newProvider select,#connect input,[data-key-id] input{font-size:15px}
 [data-key-id]{grid-template-columns:1fr auto;align-items:end;margin:18px 0}
 [data-key-id] button{min-height:49px}
+.keyLink{display:block;margin:-8px 0 18px}
+#newProvider input:read-only{background:#ffffff03;color:#b7b7c2}
 #voice h3{margin:0}
 #page[data-page=Providers] label+.row{margin-top:15px}
 .notice{font-size:14px;color:var(--quiet);margin:22px 0;gap:12px}

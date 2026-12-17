@@ -240,39 +240,83 @@ async function saveOnDevice(r) {
   } finally {desktopOperation=null}
 }
 let discovered={}
+const providerNames={OpenAI:'OpenAI',Claude:'Claude',Gemini:'Gemini',Groq:'Groq',DeepSeek:'DeepSeek',
+  OpenRouter:'OpenRouter',Ollama:'Ollama',llama:'llama.cpp',Custom:'Custom endpoint'}
+const keyLinks={
+  OpenAI:'https://platform.openai.com/api-keys',Claude:'https://platform.claude.com/settings/keys',
+  Gemini:'https://aistudio.google.com/apikey',Groq:'https://console.groq.com/keys',
+  DeepSeek:'https://platform.deepseek.com/api_keys',OpenRouter:'https://openrouter.ai/settings/keys'
+}
+function savedProvider(p){
+  const label=escapeHTML(p.label)
+  const name=escapeHTML(providerNames[p.kind])
+  const header='<h3 id="provider-'+p.id+'">'+label+(p.id===state.account?' · Active':'')+
+    '</h3><p>'+name+' · '+escapeHTML(p.base)+'</p>'
+  const remove=button('providerDelete','Delete configuration',p.id,'flat')
+  if(state.localOnly&&p.disabled)return panel(header+'<small>Unavailable in Local only mode.</small><div class="row">'+remove+'</div>')
+  const link=Object.hasOwn(keyLinks,p.kind)?
+    '<a target="_blank" rel="noopener noreferrer" href="'+keyLinks[p.kind]+'">Get a key from '+name+
+    '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 10-10M4 3h9v9"/></svg></a>':''
+  return panel(header+'<small>'+escapeHTML(p.status)+' · '+(p.hasKey?'Session key set':'No key')+
+    ' · '+(p.answerOnly?'Answers only':'Tools')+(p.stream?' · Streaming':'')+'</small>'+
+    '<form data-key-id="'+p.id+'" autocomplete="off"><label>Session API key<input type="password" name="key" autocomplete="new-password" required minlength="8" maxlength="4096" spellcheck="false"></label>'+
+    '<button>Set or replace key</button></form>'+(link?'<small class="keyLink">'+link+'</small>':'')+
+    '<label>Selected model<input id="m-'+p.id+'" maxlength="150" list="choices-'+p.id+'" value="'+escapeHTML(p.model)+'"></label>'+
+    '<datalist id="choices-'+p.id+'">'+(discovered[p.id]||[]).map(m=>'<option value="'+escapeHTML(m)+'"></option>').join('')+'</datalist>'+
+    '<div class="row">'+button('providerUse','Use model',p.id,'primary')+
+    (state.account===p.id?button('discover','Discover models',p.id):'')+
+    (p.hasKey?button('providerKey','Remove key',p.id):'')+remove+'</div>')
+}
 function providerCards(){
   const kinds=Object.keys(state.bases).filter(k=>!state.localOnly||['Ollama','llama','Custom'].includes(k))
-  const examples={OpenAI:'OpenAI',Claude:'Claude',Gemini:'Gemini',Groq:'Groq',DeepSeek:'DeepSeek',OpenRouter:'OpenRouter',Ollama:'Ollama',llama:'llama.cpp',Custom:'Custom endpoint'}
-  return panel('<h3>Add a provider</h3><p>Use your own account or model server. Save the settings, then add a session key if needed. Saving makes no network request.</p>'+
-    '<form id="newProvider"><label>Configuration name<input name="label" required maxlength="50" placeholder="e.g. Personal"></label><label>Service<select name="kind">'+kinds.map(k=>'<option value="'+k+'">'+examples[k]+'</option>').join('')+'</select></label>'+
-    '<label class="wide">API base · never include a key<input name="base" type="url" required></label><label class="wide">Model ID<input name="model" required maxlength="150" placeholder="Exact name from your provider"></label>'+
+  const choices=kinds.map(k=>'<option value="'+k+'">'+providerNames[k]+'</option>').join('')
+  const card=panel('<h3>Add a provider</h3><p>Use your own account or model server. Saving makes no network request. You can add a session key after saving.</p>'+
+    '<form id="newProvider"><label>Service<select name="kind">'+choices+'</select></label>'+
+    '<label>Configuration name · optional<input name="label" maxlength="50"></label>'+
+    '<label class="wide">Model ID<input name="model" required maxlength="150" placeholder="Exact name from your provider" autocomplete="off" spellcheck="false"></label>'+
+    '<label class="wide">API base · never include a key<input name="base" type="url" required autocomplete="off" spellcheck="false"></label>'+
     '<label>Capability<select name="mode"><option value="answers">Answers only</option><option value="tools">Can propose tools</option></select></label>'+
-    '<label>Response<select name="response"><option>Regular</option><option>Streaming</option></select></label><button class="primary">Save configuration</button></form>')+
-    state.providers.map(p=>panel('<h3 id="provider-'+p.id+'">'+escapeHTML(p.label)+(p.id===state.account?' · Active':'')+'</h3><p>'+escapeHTML(p.kind+' · '+p.base)+'</p><small>'+escapeHTML(p.status)+' · '+(p.hasKey?'Session key set':'No key')+' · '+(p.answerOnly?'Answers only':'Tools')+(p.stream?' · Streaming':'')+'</small>'+
-      '<form data-key-id="'+p.id+'" autocomplete="off"><label>Session API key<input type="password" name="key" autocomplete="new-password" required minlength="8"></label><button>Set or replace key</button></form>'+
-      '<label>Selected model<input id="m-'+p.id+'" list="choices-'+p.id+'" value="'+escapeHTML(p.model)+'"></label><datalist id="choices-'+p.id+'">'+(discovered[p.id]||[]).map(m=>'<option value="'+escapeHTML(m)+'"></option>').join('')+'</datalist>'+
-      '<div class="row">'+button('providerUse','Use model',p.id,'primary')+(state.account===p.id?button('discover','Discover models',p.id):'')+(p.hasKey?button('providerKey','Remove key',p.id):'')+button('providerDelete','Delete configuration',p.id)+'</div>')).join('')
+    '<label>Response<select name="response"><option>Regular</option><option>Streaming</option></select></label><button class="primary">Save configuration</button></form>')
+  return state.providers.map(savedProvider).join('')+card
 }
 function bindProviders(){
   const form=$('newProvider')
   if(!form)return
-  const {kind,base}=form.elements
-  kind.onchange=()=>{base.value=state.bases[kind.value];base.readOnly=!['Custom','Ollama','llama'].includes(kind.value)}
+  const {kind,base,label}=form.elements
+  function suggestedName(){
+    const prefix=providerNames[kind.value]
+    let counter=1,name=prefix
+    while(state.providers.some(item=>item.label===name))name=prefix+' '+(++counter)
+    return name
+  }
+  kind.onchange=()=>{
+    base.value=state.bases[kind.value]
+    base.readOnly=!['Custom','Ollama','llama'].includes(kind.value)
+    base.placeholder=state.localOnly?'http://127.0.0.1:8080/v1':'https://your-provider.example/v1'
+    label.placeholder=suggestedName()
+  }
   kind.onchange()
   form.onsubmit=async e=>{
     e.preventDefault()
     const d=Object.fromEntries(new FormData(form))
+    d.label=d.label.trim()||suggestedName()
+    d.model=d.model.trim()
+    d.base=d.base.trim()
     try{
       await act({...d,type:'providerAdd',answerOnly:d.mode==='answers',stream:d.response==='Streaming'})
       const saved=state.providers.find(item=>item.label===d.label.trim())
-      if(saved)$('provider-'+saved.id)?.closest('.panel')?.scrollIntoView({block:'start'})
+      if(saved){
+        const panel=$('provider-'+saved.id)?.closest('.panel')
+        panel?.scrollIntoView({block:'start'})
+        panel?.querySelector('input[type=password]')?.focus({preventScroll:true})
+      }
       toast('Configuration saved. Add a key if required, then choose Use model.')
     }
     catch(err){toast(err.message)}
   }
   for(const f of document.querySelectorAll('[data-key-id]'))f.onsubmit=async e=>{
     e.preventDefault()
-    const key=f.elements.key.value
+    const key=f.elements.key.value.trim()
     f.reset()
     try{await act({type:'providerKey',id:f.dataset.keyId,key});toast('Key set for this session. Select Use model.')}
     catch(err){toast(err.message)}
@@ -334,7 +378,7 @@ function render(background=false) {
     if(!state.onboarded)after+=panel('<div class="row"><strong class="setupTitle">Set up this workspace</strong>'+button('onboard','Done','','flat')+'</div>'+
       '<p>Local tools are ready. <a href="/tour" target="_blank" rel="noopener noreferrer">Take a quick tour</a></p>'+
       '<div class="row setupActions">'+button('go',icon('Providers')+'Choose model','Providers')+
-      button('go',icon('Integrations')+'Connect apps','Integrations')+button('go',icon('Settings')+'Review access','Settings')+'</div>')
+      (state.localOnly?'':button('go',icon('Integrations')+'Connect apps','Integrations'))+button('go',icon('Settings')+'Review access','Settings')+'</div>')
     if(runs.length)after+='<div class="row activity"><h3>Recent activity</h3><div class="spacer"></div>'+button('go','All runs','Runs','flat')+'</div>'+list(runs.slice(0,4))
     else if(state.onboarded)after+=panel('<div class="row"><strong>Start a project</strong>'+button('create','Create project')+'</div><p>Group related conversations, tasks and notes.</p>')
     if(pending.length)view+=button('detail',pending.length+' pending · Review next request',pending[0].id,'danger')+'<br>'
@@ -361,7 +405,8 @@ function render(background=false) {
       (state.model?button('probe','Test connection')+button('providerOff','Turn AI off'):'')+
       (state.fixed?button('providerDefault','Use .env'):'')+'</div>'+
       (state.model?'<p>'+escapeHTML(state.base||state.endpoint)+'</p>':'')+
-      '<p>Hosted models receive your prompts and selected context and may charge for usage. Session keys stay in memory until shutdown.</p>'+
+      (state.localOnly?'<p>Local only mode allows loopback model servers. A separate model server may use the internet.</p>':
+        '<p>Hosted models receive your prompts and selected context and may charge for usage. Session keys stay in memory until shutdown.</p>')+
       '<details data-run="provider-help"><summary>Server defaults and privacy</summary><p>Saved configurations stay in this profile. Restarting restores the server configuration or the last local setup. Up to eight earlier turns may be sent for context.</p>'+
       '<p>For a server default, configure .env and restart. Use a compatible chat endpoint or set NOTX_PROVIDER=ollama with the server root.</p>'+
       '<pre>NOTX_API_BASE=http://127.0.0.1:8080/v1\nNOTX_MODEL=your-model-name</pre></details>')
@@ -376,9 +421,9 @@ function render(background=false) {
           '<p>Connected services may receive your prompts or messages. To disable external connections, stop this server and restart using '+
           (state.platform==='win32'?'the <strong>NotX Agent Web (Local only)</strong> shortcut or ':'')+
           '<code>node server.mjs --local-only</code>.</p>'))
-    if(!state.localOnly)view+=panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>npm start -- --terminal .</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')
+    if(!state.localOnly)view+=panel('<strong>Terminal · '+(state.workspace?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.workspace||'Start with a working folder to enable one-command approvals.')+'</p><pre>'+(state.platform==='win32'?'.\\start.bat --terminal .':'node server.mjs --terminal .')+'</pre><p>Use /shell followed by one command. The command runs with your account permissions, outside any sandbox. For a model request, review the output before sending it back.</p>')
     view+=panel('<strong>Storage and privacy</strong><p>Workspace data is stored as plain text on this computer. Keep backups private. Deleting a conversation removes its local turns, not messages already delivered to another service.</p>'+button('export','Export local data')+'<p>Stop all cancels every scheduled and current run. Resuming allows new runs only.</p>')
-    view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>node server.mjs --files .</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
+    view+=panel('<strong>Local text files · '+(state.filesRoot?'Approval required':'Off')+'</strong><p>'+escapeHTML(state.filesRoot||'Start with a trusted folder to enable text files.')+'</p><pre>'+(state.platform==='win32'?'.\\start.bat --files .':'node server.mjs --files .')+'</pre><p>Use /list, /read or /create with .txt, .md, .json and .csv files. Only files directly in this folder are available. Every action requires review.</p>')
     view+=panel('<h3>Local skills</h3><p>Version 1 templates use calc, stats or brief. No scripts or external requests.</p>'+
       state.skills.map(x=>'<p><strong>/skill '+escapeHTML(x.name)+'</strong> · '+escapeHTML(x.tool)+'<br>'+escapeHTML(x.description)+'</p>'+button('removeSkill','Remove',x.name)).join('')+
       button('installSkill','Install JSON template'))
