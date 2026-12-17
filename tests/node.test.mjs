@@ -1765,3 +1765,49 @@ test('the local product film supports authenticated seeking, HEAD and caption pl
   }
   assert.match(await (await fetch(app.origin+'/film.en.vtt')).text(),/^WEBVTT/)
 })
+
+test('private launch only forwards the desktop environment',async()=>{
+  const {browserEnvironment}=await import('../launch.mjs')
+  const desktop={Path:'C:\\Windows',LOCALAPPDATA:'C:\\User',USERPROFILE:'C:\\User',SystemRoot:'C:\\Windows',DISPLAY:':0'}
+  const result=browserEnvironment({...desktop,NOTX_API_KEY:'secret',OTHER_MODEL_KEY:'hidden',
+    TELEGRAM_BOT_TOKEN:'secret',NODE_OPTIONS:'private',NOTX_BACKUP_PASSPHRASE:'secret',SSH_AUTH_SOCK:'private'})
+  assert.deepEqual(result,desktop)
+})
+
+test('the local-only shortcut overrides enabled services and keeps the browser on loopback',async t=>{
+  const {spawn,spawnSync}=await import('node:child_process')
+  const {createInterface}=await import('node:readline')
+  const {once}=await import('node:events')
+  const folder=temp(t)
+  const env={...process.env,NOTX_HOME_DIR:folder,NOTX_LOCAL_ONLY:'0',
+    NOTX_API_BASE:'https://models.example.invalid',NOTX_MODEL:'ignored',NOTX_API_KEY:'unused-secret',
+    TELEGRAM_BOT_TOKEN:'invalid',NOTX_DISCORD_TOKEN:'invalid',NOTX_DISCORD_CHANNEL:'invalid'}
+  const check=spawnSync(process.execPath,['server.mjs','--local-only','--check'],{env,encoding:'utf8',timeout:15000})
+  assert.equal(check.status,0)
+  assert.match(check.stdout,/model off .*local only/)
+  const forbidden=spawnSync(process.execPath,['server.mjs','--terminal','.', '--local-only','--check'],{env,encoding:'utf8',timeout:15000})
+  assert.notEqual(forbidden.status,0)
+  assert.match(forbidden.stderr,/Terminal is unavailable/)
+  const child=spawn(process.execPath,['server.mjs','--local-only','--port','0'],{env,stdio:['ignore','pipe','inherit']})
+  const timer=setTimeout(()=>child.kill(),15000)
+  try {
+    let url
+    for await(const line of createInterface({input:child.stdout}))if(line.startsWith('http://')){url=new URL(line);break}
+    assert.equal(url.hostname,'127.0.0.1')
+    const headers={origin:url.origin,'Content-Type':'application/json','x-notx':'web'}
+    const login=await fetch(url.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
+    headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    const state=await (await fetch(url.origin+'/state',{headers})).json()
+    assert.equal(state.localOnly,true)
+    assert.equal(state.model,null)
+    assert.equal(state.telegramMode,'disabled')
+    assert.deepEqual(state.connections,{})
+  } finally {
+    clearTimeout(timer)
+    if(child.exitCode===null&&!child.signalCode) {
+      const exit=once(child,'exit')
+      child.kill()
+      await exit
+    }
+  }
+})

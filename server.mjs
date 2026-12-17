@@ -201,7 +201,15 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
       }
       if(data.type==='connectTelegram'||data.type==='providerKey'){
         const key=data.type==='connectTelegram'?data.token:data.key
-        check(typeof key!=='string'||!messaging.contains(key),'Use a separate token for this service.')
+        if(typeof key==='string'&&key){
+          check(!messaging.contains(key),'Use a separate token for this service.')
+          if(data.type==='connectTelegram'&&bot.mode==='off'){
+            check(!sensitive(key)&&!JSON.stringify(store.read()).includes(key),'Use a dedicated bot token that has never been saved to the workspace.')
+          }
+          if(data.type==='providerKey')check(!bot.containsToken?.(key)&&
+            ![env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN].some(k=>k&&key.includes(k)),
+            'Use a provider key separate from your integration tokens.')
+        }
       }
       if(data.type==='connectTelegram'||data.type==='disconnectTelegram'){
         check(!localOnly,'External integrations disabled.',403)
@@ -339,7 +347,7 @@ export async function runCli() {
     const args=process.argv.slice(2)
     if(args[0]==='start')args.shift()
     if(args.includes('--help')) {
-      console.log('notx-web [start] [--open] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
+      console.log('notx-web [start] [--open] [--local-only] [--profile <name>] [--check] [--terminal <working-directory>] [--files <text-folder>] [--code <source-folder>] [--patch <trusted-folder>] [--port <number>]')
       return
     }
     const opts={}
@@ -359,6 +367,7 @@ export async function runCli() {
       }
       else if(arg==='--check') opts.check=true
       else if(arg==='--open') opts.open=true
+      else if(arg==='--local-only') opts.localOnly=true
       else check(false,'Unknown option. Use --help.')
     }
     if(opts.profile) {
@@ -372,6 +381,7 @@ export async function runCli() {
       if(fs.existsSync(dot))process.loadEnvFile(dot)
       opts.env=process.env
     }
+    if(opts.localOnly)opts.env={...opts.env,NOTX_LOCAL_ONLY:'1'}
     if(opts.check) {
       executionBudget(opts.env)
       if(opts.env.NOTX_LOCAL_ONLY==='1')check(!opts.workspace,'Terminal is unavailable in local-only mode.')
@@ -389,8 +399,11 @@ export async function runCli() {
       const folder=opts.folder||opts.env.NOTX_HOME_DIR||path.join(os.homedir(),'.notx-web')
       const file=path.join(folder,'workspace.json')
       const saved=fs.existsSync(file)&&decodeState(fs.readFileSync(file,'utf8')).local
+      const localOnly=opts.env.NOTX_LOCAL_ONLY==='1'
+      const configured=configFor(opts.env)
+      const permitted=configured&&(!localOnly||['127.0.0.1','[::1]'].includes(new URL(configured.url).hostname))
       console.log('Node',process.version,process.platform,'· app assets OK · model',
-        (configFor(opts.env)||saved)?'configured':'off','· connectivity not tested')
+        (permitted||saved)?'configured':'off',localOnly?'· local only':'','· connectivity not tested')
       return
     }
     let app
@@ -400,6 +413,7 @@ export async function runCli() {
       app=await start({...opts,port:0})
     }
     console.log('\nWelcome to NotX Agent Web!\nNotX Web · '+(opts.profile||'default')+' · private local link (keep it secret)\n'+app.url+'\n\nTerminal '+(opts.workspace?'requires approval in '+opts.workspace:'disabled')+' · Files '+(opts.filesRoot||'disabled')+' · Ctrl+C to stop')
+    if(opts.env.NOTX_LOCAL_ONLY==='1')console.log('Local only · hosted models, messaging and terminal disabled')
     if(opts.open)openBrowser(app.url)
     for(const sig of ['SIGINT','SIGTERM'])process.once(sig,app.close)
   } catch(e){

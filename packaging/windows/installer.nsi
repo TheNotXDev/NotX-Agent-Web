@@ -25,7 +25,7 @@ ShowInstDetails nevershow
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Welcome to NotX Agent Web"
-!define MUI_FINISHPAGE_TEXT "Installation is 100% complete.$\r$\n$\r$\nRun NotX now? Your private link will appear in a console window. Keep that window open and do not share the link.$\r$\n$\r$\nYou can also start NotX later from the Start menu."
+!define MUI_FINISHPAGE_TEXT "Installation is 100% complete.$\r$\n$\r$\nRun NotX now? Your private link will appear in a console window. Keep that window open and do not share the link.$\r$\n$\r$\nThe Start menu also offers Local only mode."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Run NotX and open Chrome or my default browser"
 !define MUI_FINISHPAGE_RUN_FUNCTION Launch
@@ -50,8 +50,15 @@ FunctionEnd
 Section "NotX Agent Web"
   SetShellVarContext current
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\NotX Agent Web"
-  IfFileExists "$INSTDIR\*.*" 0 clean
-    MessageBox MB_ICONSTOP|MB_OK "A NotX folder already exists. Close NotX and uninstall the previous version. Move any remaining personal files to a safe place before retrying. Your separate profile is preserved." /SD IDOK
+  IfFileExists "$SMPROGRAMS\NotX Agent Web.lnk" exists
+  IfFileExists "$SMPROGRAMS\NotX Agent Web (Local only).lnk" exists
+  ClearErrors
+  ReadRegStr $0 HKCU "${REGKEY}" "InstallLocation"
+  IfErrors +2
+    Goto exists
+  IfFileExists "$INSTDIR\*.*" exists clean
+  exists:
+    MessageBox MB_ICONSTOP|MB_OK "A NotX installation or shortcut already exists. Close NotX and uninstall the previous version. Move any remaining personal files to a safe place before retrying. Your separate profile is preserved." /SD IDOK
     Abort
   clean:
   SetOutPath "$INSTDIR"
@@ -69,6 +76,7 @@ Section "NotX Agent Web"
   ClearErrors
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\NotX Agent Web.lnk" "$INSTDIR\runtime\node.exe" '"$INSTDIR\server.mjs" --open' "$INSTDIR\NotX.ico"
+  CreateShortcut "$SMPROGRAMS\NotX Agent Web (Local only).lnk" "$INSTDIR\runtime\node.exe" '"$INSTDIR\server.mjs" --open --local-only' "$INSTDIR\NotX.ico"
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "NotX Agent Web"
   WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\NotX.ico"
@@ -92,6 +100,7 @@ Section "Uninstall"
     Abort
   unlocked:
   Delete "$SMPROGRAMS\NotX Agent Web.lnk"
+  Delete "$SMPROGRAMS\NotX Agent Web (Local only).lnk"
   DeleteRegKey HKCU "${REGKEY}"
   !include "remove.nsh"
   Delete "$INSTDIR\Uninstall.exe"

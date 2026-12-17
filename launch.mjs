@@ -17,12 +17,20 @@ export function browserCommand(url,platform=process.platform,env=process.env,exi
   return platform==='darwin'?['/usr/bin/open',[url]]:['xdg-open',[url]]
 }
 
+// A browser needs desktop and account paths, not the local server's credentials.
+export function browserEnvironment(env) {
+  const allowed=new Set(('HOME USER LOGNAME SHELL PATH LANG LANGUAGE LC_ALL LC_CTYPE TMP TEMP TMPDIR '+
+    'USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 '+
+    'COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) SYSTEMROOT WINDIR SYSTEMDRIVE COMSPEC PATHEXT '+
+    'DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS '+
+    'XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME DESKTOP_SESSION DBUS_SESSION_BUS_ADDRESS').split(' '))
+  return Object.fromEntries(Object.entries(env).filter(([key])=>allowed.has(key.toUpperCase())))
+}
 export function openBrowser(url) {
   const fallback=()=>console.error('Open the private link above in your browser.')
   try {
     const [command,args]=browserCommand(url)
-    const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>
-      !/^(NOTX_|TELEGRAM_|NODE_OPTIONS$)/i.test(name)))
+    const env=browserEnvironment(process.env)
     const child=spawn(command,args,{detached:true,stdio:'ignore',shell:false,env})
     child.once('error',fallback)
     child.unref()

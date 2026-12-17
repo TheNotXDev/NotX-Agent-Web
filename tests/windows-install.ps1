@@ -11,8 +11,9 @@ if ((Get-FileHash -LiteralPath $installer).Hash -ne (Get-Content -LiteralPath "$
 }
 $target = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\NotX Agent Web'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'NotX Agent Web.lnk'
+$offline = Join-Path ([Environment]::GetFolderPath('Programs')) 'NotX Agent Web (Local only).lnk'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NotXAgentWeb'
-foreach ($path in @($target, $link, $key)) {
+foreach ($path in @($target, $link, $offline, $key)) {
   if (Test-Path -LiteralPath $path) { throw 'A NotX installation already exists. Use a clean account.' }
 }
 $envBefore = $env:NOTX_HOME_DIR
@@ -30,6 +31,10 @@ try {
   if ($shortcut.TargetPath -ne $node -or $shortcut.Arguments -ne ('"' + $target + '\server.mjs" --open')) {
     throw 'Start menu shortcut missing or incorrect'
   }
+  $local = (New-Object -ComObject WScript.Shell).CreateShortcut($offline)
+  if ($local.TargetPath -ne $node -or $local.Arguments -ne ('"' + $target + '\server.mjs" --open --local-only')) {
+    throw 'Local only shortcut missing or incorrect'
+  }
   if ((Get-ItemProperty -LiteralPath $key).InstallLocation -ne $target) { throw 'Registration missing' }
   if ((& $node --version) -ne 'v24.24.0') { throw 'Unexpected runtime version' }
   foreach ($file in @('package.json') + (Get-Content "$PSScriptRoot/../package.json" -Raw | ConvertFrom-Json).files) {
@@ -43,7 +48,7 @@ try {
   if ($second.ExitCode -eq 0) { throw 'Setup should refuse to overwrite an existing installation' }
   $removed = Start-Process -FilePath $uninstall -ArgumentList '/S' -PassThru -Wait
   if ($removed.ExitCode -ne 0) { throw 'Uninstall failed' }
-  foreach ($path in @($target, $link, $key)) {
+  foreach ($path in @($target, $link, $offline, $key)) {
     if (Test-Path -LiteralPath $path) { throw 'Installation left files or registration behind' }
   }
   if ((Get-Content -LiteralPath $marker) -ne 'keep profile data') { throw 'Profile changed' }
