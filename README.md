@@ -6,9 +6,9 @@
 
 NotX is an independent, local-first AI agent workspace. It brings a browser interface, configurable AI models, structured planning, approved local tools and execution history together in a single Node.js application. It is designed for people who want to move from a conversation to a concrete outcome while retaining control over local actions and data.
 
-> **Development preview — 0.3.0-rc.1.** This is not a certified production release. The acceptance register currently records 30 of 51 packages verified within their documented scope, 13 implemented with acceptance still pending, and 8 blocked by external environments or accounts. See [progress](PROGRESS.md) and [release review](docs/RELEASE_REVIEW.md). The runtime snapshot at [1446a8a](https://github.com/TheNotXDev/NotX-Agent-Web/commit/1446a8a520cc749c5ecd09e33e99b6f508c3f7fa) passed all 32 push/PR CI jobs; the sampled Linux Node 22 job passed 94/94 Node tests. These are historical exact-commit results, not a claim that every live provider or device works.
+> **Development preview — 0.3.0-rc.1.** The Windows x64 setup is unsigned. Use a trusted build and check its SHA-256 before running it. The acceptance register currently records 30 of 51 packages verified within their documented scope, 13 implemented with acceptance still pending, and 8 blocked by external environments or accounts. See [progress](PROGRESS.md) and [release review](docs/RELEASE_REVIEW.md). The runtime snapshot at [1446a8a](https://github.com/TheNotXDev/NotX-Agent-Web/commit/1446a8a520cc749c5ecd09e33e99b6f508c3f7fa) passed all 32 push/PR CI jobs; the sampled Linux Node 22 job passed 94/94 Node tests. These are historical exact-commit results, not a claim that every live provider or device works.
 
-[Quick start](#start) · [Hindi installation guide](QUICKSTART-HI.md) · [Saved providers](#saved-providers) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [CI](https://github.com/TheNotXDev/NotX-Agent-Web/actions)
+[Windows setup](#windows-x64-setup) · [Quick start](#start) · [Hindi installation guide](QUICKSTART-HI.md) · [Saved providers](#saved-providers) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [CI](https://github.com/TheNotXDev/NotX-Agent-Web/actions)
 
 ## What NotX does
 
@@ -19,7 +19,7 @@ NotX is an independent, local-first AI agent workspace. It brings a browser inte
 | Local productivity | Calculate, summarize text extractively, count text statistics, manage notes, projects and tasks without a model. |
 | Approved tools | Optional trusted file access, source search and patching, terminal actions, browser navigation and allowlisted MCP calls. Review exact actions before approval. |
 | Automation | Bounded runs, daily/weekly schedules while the server is available, cancellation and explicit review of interrupted work. |
-| Integrations | Optional Telegram and approved outbound GitHub, Discord and WhatsApp Business actions. Live service acceptance is incomplete. |
+| Integrations | Telegram, optional owner-only Discord DMs, reviewed Discord channel posts, WhatsApp Business replies and GitHub actions. Live account acceptance is pending. |
 | Privacy and recovery | Loopback-only service, private session login, separate profiles, local history, encrypted backup/restore and optional strict local-only mode. |
 
 ## How it works
@@ -52,9 +52,21 @@ The browser is served by the same local Node process. No separate terminal produ
 
 ## Before you start
 
-Use a trusted machine and a private workspace. Node.js 22.13 or newer is required; Node 22 or 24 LTS is recommended. No model API key is required for the first offline run. Do not enter secrets in conversations or share the private launch URL. Start with read-only or built-in actions and enable optional access only when needed.
+Use a trusted machine and a private workspace. The Windows setup bundles Node. Source and portable packages require Node.js 22.13 or newer. No model API key is required for the first offline run. Do not enter secrets in conversations or share the private launch URL. Start with read-only or built-in actions and enable optional access only when needed.
 
 ## Start
+
+### Windows x64 setup
+
+1. Choose a successful **main** run of [Local Node workspace](https://github.com/TheNotXDev/NotX-Agent-Web/actions/workflows/node-web.yml?query=branch%3Amain). Download **NotX-Windows-x64** from Artifacts and extract it. GitHub may require sign-in. The artifact contains the setup and its SHA-256 file.
+2. In PowerShell, run `Get-FileHash .\NotX-Agent-Web-*-win-x64.exe -Algorithm SHA256`. Compare the result with the matching `.sha256` file from the trusted build. This preview has no code-signing certificate. A matching digest only confirms file integrity.
+3. Open the installer. It installs for this Windows user in `%LOCALAPPDATA%\Programs\NotX Agent Web` without requiring an administrator, separate runtime or background service. The finish screen reports **100% complete** after the local check and registration succeed.
+4. Select **Run NotX** and finish. The console prints a private URL. Chrome opens if detected, with the Windows default browser as a fallback. If the browser stays closed, paste the full printed link into Chrome on this PC. Keep the console open.
+5. Later, search the Start menu for **NotX Agent Web**. Choose **NotX Agent Web (Local only)** to disable remote models, messaging, terminal access and other external tools for that session. Close the current server first. Ctrl+C stops it.
+
+**Upgrade or remove** through Windows Settings → Apps → Installed apps. Close NotX first. The uninstaller leaves your profile in `%USERPROFILE%\.notx-web` and preserves user-created files. If you added a private `.env` to the installation directory, move it to a safe location before reinstalling. Setup refuses to overwrite an existing folder, shortcut or installation.
+
+### Start from source
 
 Install Node.js 22.13+ (22 or 24 LTS recommended). Download and extract this repository, open a terminal in the extracted folder and run
 
@@ -64,7 +76,7 @@ node server.mjs
 
 Open the **entire private link** printed in that terminal on the same machine. It contains a random login fragment. Do not share it, screenshot it or put it in a service log. The page clears the fragment and sets a session cookie. The link and session change on restart. Keep the terminal open. Press Ctrl+C to shut down.
 
-- **Windows** — double-click `start.bat` or use the command above in PowerShell.
+- **Windows** — double-click `start.bat` to open the private link, or use `node server.mjs --open` in PowerShell.
 - **Linux and macOS** — `sh start.sh` or `npm start`.
 - **Android / Termux** — use Termux's private home directory. Install Node with `pkg install nodejs-lts git`, verify `node -v`, then use the commands below. Open the printed link in the Android browser. Android can suspend background processes. The Python Obscura binary is not needed.
 - **VPS** — run the same server as an ordinary user over SSH. On your client use `ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 user@your-vps` and open the link in your local browser. Files, processes and model connections belong to the VPS in this case. Do not expose the port to the internet.
@@ -85,6 +97,8 @@ In the extracted directory, run `npm install --global --offline --ignore-scripts
 Start a separate profile with `node server.mjs --profile study` or `notx-web start --profile study`. Named profiles live under `~/.notx-web/profiles/study/`, use their own .env and workspace.json, and choose a free port automatically unless specified. They do not inherit the default model or bot credentials. Use names of 1–32 lower-case letters, digits, underscores or dashes starting with a letter or digit. Profiles separate application data. Anyone with the same OS account may be able to read the files.
 
 ## First offline run
+
+Choose **Take a quick tour** on the welcome screen or in Settings. Try a sample edit, search notes and measure text without changing a real project. **Meet NotX** plays the 40-second *After Dark* film with optional English captions. The film, artwork and fonts are bundled and require no network service. The demo scenes illustrate the product. Check Runs for evidence of actual work.
 
 Choose **Calculate** and enter `12 * (3 + 2)`. Check for 60 and expand the run history. Try `/save My launch checklist`, review the exact note, approve once, then use `/find launch`. Try `/brief` with a paragraph for extractive key sentences or `/stats` for counts. Attach one small UTF-8 file for an immediate model question, /stats or /brief. The clock schedules one run or 2–30 daily or weekly occurrences in your browser time zone. A failed or cancelled occurrence ends the series. A missed scheduled run starts on the next launch. Stop all cancels queued, active and scheduled work and persists across restarts. Resume enables new work only.
 
@@ -129,7 +143,21 @@ Choose your own working directory in place of the dot. Use `/shell node --versio
 
 ## Telegram
 
-Use a dedicated Telegram bot with long polling, no active webhook and no other polling clients. For a temporary connection, choose **Integrations → Connect Telegram** and provide the bot token and your personal numeric Telegram ID. The server verifies the bot using getMe and starts polling. Check the owner ID carefully. Disconnecting cancels outstanding Telegram runs. For persistent setup, set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env, restart and inspect Integrations. Only this owner's private messages are accepted. Send /help, /new, /status, /cancel or /stop. New goals use Personal, appear under Runs, and share the local queue. Responses return via Telegram. Long replies are shortened. Terminal and file requests are disabled from Telegram. Review note access on localhost. The bot needs internet, and Telegram receives your messages and replies. Disable by removing both variables and restarting.
+1. In [BotFather](https://t.me/BotFather), send `/newbot`. Use a dedicated bot without a webhook or another polling client. Keep its token private.
+2. Choose **Integrations → Connect Telegram** and paste the token locally. Enter your personal numeric user ID if you know it. Otherwise expand **Find my Telegram ID**, send the displayed command in a private chat with your bot and choose **Find ID** within three minutes. The lookup checks up to 100 pending updates with Telegram and returns only the matching ID. It does not activate the bot.
+3. Check the owner ID, then choose **Verify and connect**. Send `/help` or `/calc 8 * 7` to the bot. Only that owner's private chat can submit requests. Results go back to Telegram. Notes require local review. Files and terminal commands stay unavailable. Use `/new`, `/status`, `/cancel` and `/stop` for control.
+
+Telegram runs appear under Personal and share the local queue. Keep NotX running. Disconnecting cancels outstanding Telegram work. For persistent configuration, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` in the private profile environment and restart. Remove both and restart to disable it.
+
+## Discord and WhatsApp Business
+
+In **Integrations**, use the dedicated connection form. The server checks access with the selected service without posting a message. Browser-entered tokens stay in the running server's memory. **Disconnect** removes the session. Stop or finish active and scheduled work first. Server-managed settings take priority.
+
+**Discord** — In the [Developer Portal](https://discord.com/developers/applications), create an app, obtain a bot token and install the bot in your server. Grant View Channel and Send Messages in the intended text channel. Enable Developer Mode in Discord and copy the channel ID. Enter both values in **Connect Discord**. Use **Draft message** to review a post. Mentions are disabled. Verification checks bot identity and channel visibility. Actual send permission is confirmed only on a successful post.
+
+To chat privately, optionally enable **Also reply to my private Discord messages** before connecting. Enter your personal Discord user ID. Wait for **Listening for your DMs** and send `!notx /calc 8 * 7` directly to the bot. It will reply automatically in the verified one-to-one chat. The bot ignores server messages, other users and messages without the prefix. Private chat supports `/calc`, `/brief`, `/stats` and plain questions to the selected model in answers-only mode. No project notes, files, terminal or other connectors are available there. Use a dedicated single-shard bot. Keep one request active at a time, with up to six per minute. Changing the model or stopping work ends private chat. Reconnect to opt in again.
+
+**WhatsApp Business** — Add the WhatsApp use case in [Meta for Developers](https://developers.facebook.com/apps/). Follow the [Cloud API setup guide](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started). Enter the sender phone number **ID**, an access token with business management and messaging permissions, and the opted-in recipient's international number as digits. Use **Draft message** only during the 24-hour window after that customer last messaged your business. You must check the window and consent. This local app has no public webhook, personal WhatsApp login or template sender. It supports outgoing free-form text only. Meta may charge fees. An acceptance receipt does not establish delivery.
 
 ## Data and maintenance
 
@@ -154,6 +182,8 @@ llama-server -m qwen.gguf -a notx-local-test -c 4096 -np 1 --host 127.0.0.1 --po
 Use port `18766` and model `notx-local-test` in Providers. Try “Use the calc tool to compute 173 * 29. Then state the result.” Inspect Run history for the calculation before relying on the answer. This is an optional CPU example. The app does not download or run third-party model binaries on its own.
 
 ## Distribution
+
+To build Windows setup from a checkout, install NSIS 3.11 and run `npm run build:windows`. The builder supports Windows with `tar.exe` or Linux with `unzip`. Override the compiler path with `MAKENSIS`. The build fetches the [official Node 24.24.0 x64 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) or reads a local copy from `NOTX_NODE_ZIP`. Its [published checksum](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt) is pinned in the build script. Output goes to `dist/`. On a **clean Windows test account**, verify the result with PowerShell 7 using `./tests/windows-install.ps1 -Setup (Get-Item dist/*.exe).FullName`. The smoke test performs an actual install and uninstall. It refuses an existing installation.
 
 For a smaller install, download the NotX-Web artifact from a successful Local Node workspace run or run `npm pack --offline --ignore-scripts` in a source checkout. Extract the archive and run `node server.mjs` in the folder containing that file. This distribution omits the legacy bridge, developer tests and personal data.
 
@@ -185,7 +215,7 @@ Set `NOTX_STREAM=1` for compatible SSE or Ollama NDJSON servers. OpenAI-compatib
 
 ### Approved outbound integrations
 
-Configure optional credentials in the profile's private .env and restart. Use the minimum permissions and keep .env out of version control. Each action requires local review. Requests are never automatically retried after ambiguous responses.
+For persistent connections, configure optional credentials in the profile's private .env and restart. The [Discord and WhatsApp forms](#discord-and-whatsapp-business) also work without editing files. Use the minimum permissions and keep .env out of version control. Each action requires local review. Requests are never automatically retried after ambiguous responses.
 
 - GitHub uses NOTX_GITHUB_REPO (owner/repository) and NOTX_GITHUB_TOKEN. Review `/github issue 12` or `/github pr 4`. Only enable NOTX_GITHUB_COMMENTS=1 if posting is intended. Use `/github comment 12` and the comment on the next line.
 - Discord uses NOTX_DISCORD_CHANNEL and NOTX_DISCORD_TOKEN for a bot with send permission. Review `/discord message`. Mentions are disabled.
@@ -197,7 +227,7 @@ Finish all runs and schedules and stop the server. Supply NOTX_BACKUP_PASSPHRASE
 
 ### Privacy and retention
 
-Set `NOTX_LOCAL_ONLY=1` before startup and omit --terminal for local-only operation. It disables remote models, messaging, browser automation, MCP and terminal access. Only numeric loopback model endpoints can be used. The model server itself can still contact the network. For full isolation, run trusted offline software with external networking disabled.
+Use the **Local only** Start menu shortcut, run `node server.mjs --local-only` or set `NOTX_LOCAL_ONLY=1` before startup. Omit `--terminal`. It disables remote models, messaging, browser automation, MCP and terminal access. Only numeric loopback model endpoints can be used. The model server itself can still contact the network. For full isolation, run trusted offline software with external networking disabled.
 
 Use Knowledge for note edits and deletions. The conversation view can delete individual text attachments or the entire thread. Project deletion also removes its tasks, notes and conversations. Saved answers may contain material copied from attachments or notes. Deletion does not erase provider records, messages, exports, backups, files on disk or filesystem recovery data. Review these separately.
 
@@ -222,7 +252,7 @@ With a trusted local server already listening, run `node tests/model-acceptance.
 
 ## Saved providers
 
-In **Providers**, name the connection, choose a service and enter its model ID. For Custom use an HTTPS API base including any required version path. For llama.cpp use a loopback base ending in /v1. Ollama takes the local server root. Choose regular or streaming and whether the model may propose tools. Start with answers only. Save settings, enter the key in the masked session field if needed, and click **Use model**. Saving and switching are offline. **Test connection** sends a small prompt and may incur charges. **Discover models** requests the active server's model list. Use the editable model field if discovery is unavailable. Discovery shows up to 500 IDs from the first response. Select **Use model** again after editing.
+In **Providers**, choose the service and enter the exact model ID. The configuration name is optional. The saved card links to the provider’s key page for supported hosted services. For Custom use an HTTPS API base including any required version path. For llama.cpp use a loopback base ending in /v1. Ollama takes the local server root. Choose regular or streaming and whether the model may propose tools. Start with answers only. Save settings, enter the key in the masked session field if needed, and click **Use model**. Saving and switching are offline. **Test connection** sends a small prompt and may incur charges. **Discover models** requests the active server's model list. Use the editable model field if discovery is unavailable. Discovery shows up to 500 IDs from the first response. Select **Use model** again after editing.
 
 Up to 16 configurations per profile. Use different keys per connection. Keys expire at server shutdown. Replacing or removing one deselects that account and starts a fresh history scope. Delete and recreate a connection to change its trusted base or capability. Cancel or finish outstanding work before switching. Saved selections last for this server session. Restart returns to .env or the legacy local selection. To migrate, create and verify the new entry, then remove the old model variables from .env and restart. Enter the key again. Do not put it into a URL or chat. Use an OS secret manager outside the app for safekeeping. Removing an entry does not erase existing conversations or revoke a key at the vendor.
 
