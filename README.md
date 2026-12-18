@@ -8,7 +8,7 @@ NotX is an independent, local-first AI agent workspace. It brings a browser inte
 
 > **Development preview — 0.3.0-rc.1.** The Windows x64 setup is unsigned. Use a trusted build and check its SHA-256 before running it. The acceptance register currently records 30 of 51 packages verified within their documented scope, 13 implemented with acceptance still pending, and 8 blocked by external environments or accounts. See [progress](PROGRESS.md) and [release review](docs/RELEASE_REVIEW.md). The runtime snapshot at [1446a8a](https://github.com/TheNotXDev/NotX-Agent-Web/commit/1446a8a520cc749c5ecd09e33e99b6f508c3f7fa) passed all 32 push/PR CI jobs; the sampled Linux Node 22 job passed 94/94 Node tests. These are historical exact-commit results, not a claim that every live provider or device works.
 
-[Windows setup](#windows-x64-setup) · [Quick start](#start) · [Hindi installation guide](QUICKSTART-HI.md) · [Saved providers](#saved-providers) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [CI](https://github.com/TheNotXDev/NotX-Agent-Web/actions)
+[Windows setup](#windows-x64-setup) · [Quick start](#start) · [Installation guide](QUICKSTART-EN.md) · [Saved providers](#saved-providers) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [CI](https://github.com/TheNotXDev/NotX-Agent-Web/actions)
 
 ## What NotX does
 
