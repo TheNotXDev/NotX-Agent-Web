@@ -1,7 +1,7 @@
 name: Local Node workspace
 on:
   push:
-    branches: ["main", "build/node-web-agent"]
+    branches: ["main", "build/node-web-agent", "dot/release-retest-web-20261218"]
   pull_request:
     branches: ["main"]
 permissions:
@@ -37,7 +37,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           ./tests/windows-install.ps1 -Setup (Get-Item dist/*.exe).FullName
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: runner.os == 'Windows' && matrix.node == 24
+        if: runner.os == 'Windows' && matrix.node == 24 && github.ref != 'refs/heads/dot/release-retest-web-20261218'
         with:
           name: NotX-Windows-x64
           path: dist/NotX-Agent-Web-*-win-x64.exe*
@@ -78,6 +78,7 @@ jobs:
           node server.mjs --check
           node bin/notx-web.mjs start --check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref != 'refs/heads/dot/release-retest-web-20261218'
         with:
           name: NotX-Web
           path: ${{ runner.temp }}/notx
