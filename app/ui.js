@@ -24,6 +24,20 @@ const button=(action,text,id='',cls='')=>'<button type="button" class="'+cls+'" 
 const panel=body=>'<section class="panel">'+body+'</section>'
 const head=(name,desc)=>'<h2>'+name+'</h2><p>'+desc+'</p>'
 const pages=['Overview','Conversations','Projects','Knowledge','Runs','Providers','Integrations','Settings']
+function renderNavigation(pendingCount){
+  const nav=$('nav')
+  // Reuse the same buttons so polling does not steal focus from keyboard users.
+  if(!nav.firstElementChild) nav.innerHTML=pages.map(name=>button('go',icon(name)+'<span></span>',name)).join('')
+  for(const item of nav.children){
+    const name=item.dataset.id,active=name===page
+    const label=name+(name==='Runs'&&pendingCount?' ('+pendingCount+')':'')
+    const caption=item.querySelector('span')
+    item.classList.toggle('active',active)
+    if(active)item.setAttribute('aria-current','page')
+    else item.removeAttribute('aria-current')
+    if(caption.textContent!==label)caption.textContent=label
+  }
+}
 let state,page='Overview',thread='',project='personal',toastTimer,revision=0,last='',busy=false
 const drafts=new Map(),attachments=new Map()
 let filter='',runFilter='all'
@@ -34,12 +48,29 @@ function toast(msg) {
   clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>$('toast').hidden=true,4500)
 }
+// Share the proof with same-origin tabs (including the tour's noopener links).
+// When local storage is disabled, the current tab can still use its private link.
+const proofKey='notx.apiProof'
+let memoryProof=''
+function readProof(){
+  try{return localStorage.getItem(proofKey)||memoryProof}catch{return memoryProof}
+}
+function saveProof(proof){
+  memoryProof=proof
+  try{if(proof)localStorage.setItem(proofKey,proof);else localStorage.removeItem(proofKey)}catch{}
+}
 let version=''
 async function api(route,data,conditional=false) {
-  const res=await fetch(route,{method:data?'POST':'GET',headers:{'X-NotX':'web','X-Workspace-Version':conditional?version:'','Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(25000)})
+  const protectedRoute=route==='/state'||route==='/action'
+  if(!protectedRoute&&route!=='/login')throw Error('Unknown API route')
+  const proof=protectedRoute?readProof():''
+  const headers={'X-NotX':'web','X-Workspace-Version':conditional?version:'','Content-Type':'application/json'}
+  if(proof)headers['X-NotX-Session']=proof
+  const res=await fetch(route,{method:data?'POST':'GET',mode:'cors',credentials:'same-origin',redirect:'error',headers,body:JSON.stringify(data),signal:AbortSignal.timeout(25000)})
   if(res.status===204)return null
   const value=await res.json()
   if(res.status===401) {
+    if(proof&&readProof()===proof)saveProof('')
     $('film').close()
     $('serviceModal').close()
     $('botModal').close()
@@ -85,7 +116,7 @@ function go(next,target='',pid=project) {
   $('schedule').hidden=$('picker').hidden=true
   $('when').value=''
   $('repeat').value=''
-  $('countLabel').hidden=true
+  syncRepeatCount()
   drawer(false)
   render()
   $('title').focus({preventScroll:true})
@@ -357,8 +388,7 @@ function render(background=false) {
     state.model?'Describe a goal or choose a local tool.':'Start with a local tool or connect your own AI model.'
   $('project').innerHTML=state.projects.map(p=>'<option value="'+p.id+'">'+escapeHTML(p.name)+'</option>').join('')
   $('project').value=project
-  $('nav').innerHTML=pages.map(n=>button('go',icon(n)+n+(n==='Runs'&&pending.length?' ('+pending.length+')':''),n,n===page?'active':'')).join('')
-  $('nav').querySelector('.active')?.setAttribute('aria-current','page')
+  renderNavigation(pending.length)
   $('machine').innerHTML=icon('device')+'<div>Profile · '+escapeHTML(state.profile)+'<br><small>'+escapeHTML(state.platform)+' · Node '+escapeHTML(state.version)+'</small></div>'
   $('stop').innerHTML=icon('stop')+(state.stopped?'Resume':'Stop all')
   $('status').textContent=state.stopped?'Stopped':state.localOnly?'Local only':'Local server'
@@ -443,7 +473,7 @@ function render(background=false) {
   lastFormMarkup=settings?view:''
   const reviews=new Map([...document.querySelectorAll('.review textarea')].map(el=>[el.id,el.value]))
   const focused=document.activeElement
-  const restore=focused?.matches('.review textarea, #connect input, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
+  const restore=focused?.matches('.review textarea, #connect input, #connect select, #search')?{id:focused.id,name:focused.name,start:focused.selectionStart,end:focused.selectionEnd}:null
   const open=[...document.querySelectorAll('details[data-run][open]')].map(d=>d.dataset.run)
   const old=$('connect')
   const form=old&&page==='Providers'?new FormData(old):null
@@ -476,7 +506,9 @@ function render(background=false) {
   if(restore) {
     const el=restore.id?$(restore.id):$('connect')?.elements.namedItem(restore.name)
     el?.focus({preventScroll:true})
-    if(el&&restore.start!==null)el.setSelectionRange(restore.start,restore.end)
+    // Selects and number inputs can regain focus but do not support a text caret.
+    if(typeof el?.setSelectionRange==='function'&&Number.isInteger(restore.start)&&Number.isInteger(restore.end))
+      el.setSelectionRange(restore.start,restore.end)
   }
   for(const d of document.querySelectorAll('details[data-run]'))d.open=open.includes(d.dataset.run)
 
@@ -726,8 +758,13 @@ $('stop').onclick=async()=>{
   try{await act({type:state.stopped?'resume':'stop'})}catch(e){toast(e.message)}
 }
 for(const [id,k] of Object.entries({timer:'time',attach:'attach',send:'send',menu:'menu'}))$(id).innerHTML=icon(k)
-$('repeat').onchange=()=>{$('countLabel').hidden=!$('repeat').value}
-$('timer').onclick=()=>{$('schedule').hidden=!$('schedule').hidden;$('when').value=''}
+function syncRepeatCount(){
+  const enabled=!$('schedule').hidden&&!!$('repeat').value
+  $('countLabel').hidden=!enabled
+  $('count').disabled=!enabled
+}
+$('repeat').onchange=syncRepeatCount
+$('timer').onclick=()=>{$('schedule').hidden=!$('schedule').hidden;$('when').value='';syncRepeatCount()}
 $('attach').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
   const f=e.target.files[0]
@@ -854,7 +891,7 @@ async function boot(){
   const key=launchFragment()?location.hash.slice(1):''
   const entry={'/providers':'Providers','/integrations':'Integrations','/settings':'Settings'}[location.pathname]
   history.replaceState(null,'','/')
-  if(key)await api('/login',{key})
+  if(key)saveProof((await api('/login',{key})).apiProof)
   await refresh(true)
   if(entry)go(entry)
   setInterval(async()=>{

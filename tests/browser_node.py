@@ -87,6 +87,28 @@ def exercise(browser, url, width):
         page.keyboard.press("Escape")
         expect(page.locator("#menu")).to_be_focused()
     if width == 390:
+        # A stale invalid repeat count must not block a one-time or immediate run.
+        page.locator("#goal").fill("/calc 1 + 1")
+        page.locator("#timer").click()
+        page.locator("#repeat").select_option("daily")
+        count = page.locator("#count")
+        expect(count).to_be_enabled()
+        count.fill("1")
+        assert not count.evaluate("(input) => input.checkValidity()")
+        page.locator("#repeat").select_option("")
+        expect(count).to_be_disabled()
+        assert page.locator("#composer").evaluate("(form) => form.checkValidity()")
+        page.locator("#repeat").select_option("daily")
+        expect(count).to_be_enabled()
+        page.locator("#timer").click()
+        expect(count).to_be_disabled()
+        assert page.locator("#composer").evaluate("(form) => form.checkValidity()")
+        page.locator("#timer").click()
+        expect(count).to_be_enabled()
+        expect(count).to_have_value("1")
+        page.locator("#repeat").select_option("")
+        page.locator("#timer").click()
+        page.locator("#goal").fill("")
         page.locator("#menu").tap()
         expect(page.locator("#new")).to_be_focused()
         page.keyboard.press("Escape")
@@ -241,6 +263,13 @@ def providers(browser, link, root):
         assert context.request.get(link.split("#")[0].rstrip("/") + "/state", headers={"X-NotX": "web"}).status == 401
         page.goto(link)
         page.locator('nav button[data-id="Providers"]').click()
+        # Refresh rebuilds the provider form. Keep focus on keyboard-operated selects,
+        # without calling the text-only selection API on selects or number inputs.
+        for field in ("adapter", "mode", "port"):
+            control = page.locator(f'#connect [name="{field}"]')
+            control.focus()
+            page.evaluate("() => refresh(true)")
+            expect(control).to_be_focused()
         for i, key in enumerate(keys):
             form = page.locator("#newProvider")
             label = "Fixture " + str(i)

@@ -1,0 +1,9 @@
+{
+  "name": "notx-browser-test-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

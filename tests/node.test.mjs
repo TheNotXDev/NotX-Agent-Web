@@ -25,6 +25,7 @@ async function client(t,options={}) {
   const login=await post('/login',{key:app.url.split('#')[1]})
   assert.equal(login.status,200)
   headers.cookie=login.headers.get('set-cookie').split(';')[0]
+  headers['x-notx-session']=(await login.json()).apiProof
   async function action(data) {
     const res=await post('/action',data)
     const body=await res.json()
@@ -372,6 +373,7 @@ test('named profiles use a private folder, port and model configuration',async t
     const headers={origin:url.origin,'Content-Type':'application/json','x-notx':'web'}
     const login=await fetch(url.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
     headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    headers['x-notx-session']=(await login.json()).apiProof
     const state=await (await fetch(url.origin+'/state',{headers})).json()
     assert.equal(state.profile,'mobile')
     assert.equal(state.model,'mobile')
@@ -1797,6 +1799,7 @@ test('the local-only shortcut overrides enabled services and keeps the browser o
     const headers={origin:url.origin,'Content-Type':'application/json','x-notx':'web'}
     const login=await fetch(url.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
     headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    headers['x-notx-session']=(await login.json()).apiProof
     const state=await (await fetch(url.origin+'/state',{headers})).json()
     assert.equal(state.localOnly,true)
     assert.equal(state.model,null)

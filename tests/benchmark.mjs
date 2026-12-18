@@ -14,6 +14,7 @@ try{
   const post=(path,data)=>fetch(app.origin+path,{method:'POST',headers,body:JSON.stringify(data)})
   const login=await post('/login',{key:app.url.split('#')[1]})
   headers.cookie=login.headers.get('set-cookie').split(';')[0]
+  headers['x-notx-session']=(await login.json()).apiProof
   const latencies=[]
   const run=async(model=false)=>{
     const begin=performance.now()

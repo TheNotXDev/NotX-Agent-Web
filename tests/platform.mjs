@@ -30,6 +30,12 @@ try{
     const login=await fetch(app.origin+'/login',{method:'POST',headers,body:JSON.stringify({key:url.hash.slice(1)})})
     assert.equal(login.status,200)
     headers.cookie=login.headers.get('set-cookie').split(';')[0]
+    const {apiProof}=await login.json()
+    assert.match(apiProof,/^[A-Za-z0-9_-]{43}$/)
+    assert(!headers.cookie.includes(apiProof))
+    assert.equal((await fetch(app.origin+'/state',{headers})).status,401)
+    assert.equal((await fetch(app.origin+'/state',{headers:{'x-notx':'web','x-notx-session':apiProof}})).status,401)
+    headers['x-notx-session']=apiProof
     assert.equal((await (await fetch(app.origin+'/state',{headers})).json()).localOnly,true)
     assert.equal((await fetch(app.origin+'/state',{headers:{...headers,origin:'https://other.invalid'}})).status,403)
   }finally{app.close()}

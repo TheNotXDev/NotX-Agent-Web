@@ -64,9 +64,9 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
     workspace=fs.realpathSync(workspace)
     check(fs.statSync(workspace).isDirectory(),'Invalid workspace.')
   }
-  const launch=secret(),session=secret()
+  const launch=secret(),session=secret(),apiProof=secret()
   const credentials=[env.NOTX_API_KEY,env.TELEGRAM_BOT_TOKEN,env.NOTX_GITHUB_TOKEN,
-    env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session].filter(Boolean)
+    env.NOTX_DISCORD_TOKEN,env.NOTX_WHATSAPP_TOKEN,env.NOTX_BACKUP_PASSPHRASE,launch,session,apiProof].filter(Boolean)
   let bot,book,messaging
   const sensitive=value=>typeof value==='string'&&
     (credentials.some(token=>value.includes(token))||!!bot?.containsToken?.(value)||!!book?.contains(value)||!!messaging?.contains(value))
@@ -181,9 +181,12 @@ export async function start({env=process.env,folder=env.NOTX_HOME_DIR||path.join
           check(false,'Open the private URL printed by NotX.',401)
         }
         res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Strict; Path=/')
-        return json(200,{ok:true})
+        return json(200,{ok:true,apiProof})
       }
-      check(signedIn,'Open the private URL printed by NotX.',401)
+      // Cookies are not port-scoped; private API calls also need this origin's login proof.
+      const proof=req.headers['x-notx-session']
+      check(signedIn&&typeof proof==='string'&&Buffer.byteLength(proof)===apiProof.length&&
+        timingSafeEqual(Buffer.from(proof),Buffer.from(apiProof)),'Open the private URL printed by NotX.',401)
       if(req.method==='GET'&&req.url==='/state') {
         const tag=store.version()+'-'+bot.state+'-'+streamVersion
         res.setHeader('X-Workspace-Version',tag)

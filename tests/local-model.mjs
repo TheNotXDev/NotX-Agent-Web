@@ -15,6 +15,7 @@ try {
   const post=(route,value)=>fetch(app.origin+route,{method:'POST',headers,body:JSON.stringify(value)})
   const login=await post('/login',{key:new URL(app.url).hash.slice(1)})
   headers.cookie=login.headers.get('set-cookie').split(';')[0]
+  headers['x-notx-session']=(await login.json()).apiProof
   const setup=await post('/action',{type:'local',answerOnly:true,adapter,port:Number(port),name})
   assert.equal(setup.status,200,await setup.text())
   const {id}=await (await post('/action',{type:'run',goal:'Reply with just the word Ready.'})).json()

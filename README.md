@@ -74,7 +74,7 @@ Install Node.js 22.13+ (22 or 24 LTS recommended). Download and extract this rep
 node server.mjs
 ```
 
-Open the **entire private link** printed in that terminal on the same machine. It contains a random login fragment. Do not share it, screenshot it or put it in a service log. The page clears the fragment and sets a session cookie. The link and session change on restart. Keep the terminal open. Press Ctrl+C to shut down.
+Open the **entire private link** printed in that terminal on the same machine. It contains a random login fragment. Do not share it, screenshot it or put it in a service log. The page clears the fragment. Private API calls need both an HttpOnly cookie and a separate proof stored for this app's exact browser origin (including its port). This keeps signed-in tabs and the tour working without putting the proof in a URL. With local storage disabled, reopen the private link after a reload or in a new tab. Restarting the server invalidates the link, cookie and proof. Keep the terminal open. Press Ctrl+C to shut down.
 
 - **Windows** — double-click `start.bat` to open the private link, or use `node server.mjs --open` in PowerShell.
 - **Linux and macOS** — `sh start.sh` or `npm start`.

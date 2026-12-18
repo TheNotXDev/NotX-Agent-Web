@@ -44,6 +44,7 @@ try{
   }
   const login=await post('/login',{key:new URL(app.url).hash.slice(1)})
   headers.cookie=login.headers.get('set-cookie').split(';')[0]
+  headers['x-notx-session']=(await login.json()).apiProof
   const action=async data=>(await post('/action',data)).json()
   async function evaluate(label,goal,verify){
     const {id}=await action({type:'run',goal})

@@ -64,6 +64,7 @@ async function setup(t,{recipient=owner,gateway='wss://gateway.discord.gg',env={
   const post=(path,data)=>fetch(app.origin+path,{method:'POST',headers,body:JSON.stringify(data)})
   const auth=await post('/login',{key:app.url.split('#')[1]})
   headers.cookie=auth.headers.get('set-cookie').split(';')[0]
+  headers['x-notx-session']=(await auth.json()).apiProof
   const state=async()=> (await fetch(app.origin+'/state',{headers})).json()
   const action=async(data,code=200)=>{
     const res=await post('/action',{review:(await state()).review,...data})
